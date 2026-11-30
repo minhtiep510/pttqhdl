@@ -50,7 +50,9 @@ from visualization.charts import (
     plot_single_team_home_away,
     plot_poisson_heatmap,
     plot_correlation_heatmap,
-    plot_goal_distribution
+    plot_goal_distribution,
+    plot_step21_time_series,
+    plot_standings_overview
 )
 
 def render_form_badges_html(form_list):
@@ -297,8 +299,16 @@ def run_streamlit_app():
             st.pyplot(fig_ha_single)
             st.caption("💡 **Ghi chú trực quan:** Cột tỷ lệ thắng (%) và các chỉ số trung bình (bàn thắng, điểm số) được phân tách thành 2 thang đo chuẩn hóa giúp đối chiếu rõ ràng ưu thế sân nhà.")
 
+        st.markdown("---")
+        st.subheader("3. Tiến Trình Tích Lũy Điểm Số Theo Vòng Đấu (Gameweek Momentum)")
+        mom = get_points_momentum(df_filtered, selected_team)
+        fig_mom = plot_single_team_momentum(mom, selected_team)
+        st.pyplot(fig_mom)
+        st.caption("💡 **Cách đọc biểu đồ:** Đường biểu diễn điểm tích lũy của đội qua từng vòng đấu. Các điểm màu: Xanh lá (Thắng +3đ), Vàng (Hòa +1đ), Đỏ (Thua +0đ).")
+
+        st.markdown("---")
         # Bảng Lịch sử thi đấu chi tiết
-        st.subheader("3. Chi Tiết Toàn Bộ Trận Đấu Trong Mùa Giải")
+        st.subheader("4. Chi Tiết Toàn Bộ Trận Đấu Trong Mùa Giải")
         matches_detail = get_team_matches_detail(df_filtered, selected_team)
 
         venue_filter = st.radio("Lọc theo địa điểm:", ["Tất cả trận đấu", "Chỉ sân nhà", "Chỉ sân khách"], horizontal=True)
@@ -419,6 +429,24 @@ def run_streamlit_app():
             else:
                 st.info("Chưa có dữ liệu đối đầu trong tập hiện tại.")
 
+        st.markdown("---")
+        c_m_trend, c_ha_bar = st.columns([1, 1])
+        with c_m_trend:
+            st.subheader("4. So Sánh Đà Điểm Số (Momentum Trend)")
+            mom1 = get_points_momentum(df_filtered, home_team)
+            mom2 = get_points_momentum(df_filtered, away_team)
+            fig_mom_cmp = plot_momentum_trend(mom1, mom2, home_team, away_team)
+            st.pyplot(fig_mom_cmp)
+            st.caption("💡 **Ý nghĩa:** Đối chiếu đường đua điểm số tích lũy qua từng vòng đấu giữa hai đội để nhận biết đội bóng nào đang giữ phong độ ổn định hơn.")
+
+        with c_ha_bar:
+            st.subheader(f"5. Sân Nhà ({home_team}) vs Sân Khách ({away_team})")
+            ha1 = get_home_away_form(df_filtered, home_team)
+            ha2 = get_home_away_form(df_filtered, away_team)
+            fig_ha_cmp = plot_home_away_bars(ha1, ha2, home_team, away_team)
+            st.pyplot(fig_ha_cmp)
+            st.caption("💡 **Ý nghĩa:** So sánh khả năng tận dụng lợi thế sân nhà của đội chủ nhà với bản lĩnh thi đấu xa nhà của đội khách.")
+
     # =========================================================================
     # CHẾ ĐỘ 3: KHÁM PHÁ TOÀN GIẢI (EDA & CORRELATION)
     # =========================================================================
@@ -451,6 +479,108 @@ def run_streamlit_app():
         for ins in corr_res["Insights"]:
             st.markdown(f"- {ins}")
 
+        st.markdown("---")
+        st.markdown("""
+            <div style="margin-top: 10px; margin-bottom: 4px;">
+                <span style="color: #0284c7; font-weight: 700; font-size: 13px; letter-spacing: 0.5px; text-transform: uppercase;">BƯỚC 2.1 • CHUỖI THỜI GIAN</span>
+                <h2 style="font-size: 24px; font-weight: 800; color: #0f172a; margin-top: 2px; margin-bottom: 18px;">Biến động bàn thắng, lợi thế sân nhà & Top 5 CLB qua 10 mùa</h2>
+            </div>
+        """, unsafe_allow_html=True)
+
+        with st.container(border=True):
+            fig_ts = plot_step21_time_series(df)
+            st.pyplot(fig_ts, use_container_width=True)
+
+        col_anom, col_top5 = st.columns([1, 1.45])
+        with col_anom:
+            st.markdown("""
+                <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px 20px; background: #ffffff; height: 100%; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                    <div style="font-weight: 800; color: #dc2626; font-size: 16px; margin-bottom: 14px;">2 Điểm bất thường nổi bật</div>
+                    <ul style="margin: 0; padding-left: 20px; line-height: 1.8; font-size: 13.5px; color: #1e293b;">
+                        <li><b>Mùa 2020-2021 (không khán giả):</b> Lợi thế sân nhà đảo chiều, thắng nhà chỉ <b>37,9%</b> &lt; thắng khách <b>40,3%</b>.</li>
+                        <li style="margin-top: 12px;"><b>Mùa 2023-2024 (bùng nổ):</b> Kỷ lục <b>1.246 bàn</b> (<b>3,28 bàn/trận</b>), Over 2.5 đạt <b>64,7%</b>.</li>
+                    </ul>
+                </div>
+            """, unsafe_allow_html=True)
+
+        with col_top5:
+            st.markdown("""
+                <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13.5px; text-align: center;">
+                    <thead>
+                        <tr style="background-color: #0f172a; color: #ffffff; font-weight: 700; height: 38px;">
+                            <th style="padding: 8px 12px; border-right: 1px solid #334155;">Hạng</th>
+                            <th style="padding: 8px 14px; text-align: left; border-right: 1px solid #334155;">CLB (353 trận)</th>
+                            <th style="padding: 8px 12px; border-right: 1px solid #334155;">Thắng</th>
+                            <th style="padding: 8px 12px; border-right: 1px solid #334155;">Hòa/Thua</th>
+                            <th style="padding: 8px 12px; border-right: 1px solid #334155;">Điểm</th>
+                            <th style="padding: 8px 12px; border-right: 1px solid #334155;">TB/trận</th>
+                            <th style="padding: 8px 12px; border-right: 1px solid #334155;">Win%</th>
+                            <th style="padding: 8px 12px;">Hiệu số</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr style="border-bottom: 1px solid #f1f5f9; background: #ffffff;">
+                            <td style="padding: 9px; font-weight: 700;">1</td>
+                            <td style="padding: 9px 14px; text-align: left; font-weight: 600;">Man City</td>
+                            <td style="padding: 9px;">253</td>
+                            <td style="padding: 9px;">50 / 50</td>
+                            <td style="padding: 9px; font-weight: 700;">809</td>
+                            <td style="padding: 9px;">2,29</td>
+                            <td style="padding: 9px;">71,7%</td>
+                            <td style="padding: 9px; color: #16a34a; font-weight: 700;">+543</td>
+                        </tr>
+                        <tr style="border-bottom: 1px solid #f1f5f9; background: #f8fafc;">
+                            <td style="padding: 9px; font-weight: 700;">2</td>
+                            <td style="padding: 9px 14px; text-align: left; font-weight: 600;">Liverpool</td>
+                            <td style="padding: 9px;">222</td>
+                            <td style="padding: 9px;">80 / 51</td>
+                            <td style="padding: 9px; font-weight: 700;">746</td>
+                            <td style="padding: 9px;">2,11</td>
+                            <td style="padding: 9px;">62,9%</td>
+                            <td style="padding: 9px; color: #16a34a; font-weight: 700;">+395</td>
+                        </tr>
+                        <tr style="border-bottom: 1px solid #f1f5f9; background: #ffffff;">
+                            <td style="padding: 9px; font-weight: 700;">3</td>
+                            <td style="padding: 9px 14px; text-align: left; font-weight: 600;">Arsenal</td>
+                            <td style="padding: 9px;">203</td>
+                            <td style="padding: 9px;">70 / 80</td>
+                            <td style="padding: 9px; font-weight: 700;">679</td>
+                            <td style="padding: 9px;">1,92</td>
+                            <td style="padding: 9px;">57,5%</td>
+                            <td style="padding: 9px; color: #16a34a; font-weight: 700;">+278</td>
+                        </tr>
+                        <tr style="border-bottom: 1px solid #f1f5f9; background: #f8fafc;">
+                            <td style="padding: 9px; font-weight: 700;">4</td>
+                            <td style="padding: 9px 14px; text-align: left; font-weight: 600;">Man United</td>
+                            <td style="padding: 9px;">172</td>
+                            <td style="padding: 9px;">85 / 96</td>
+                            <td style="padding: 9px; font-weight: 700;">601</td>
+                            <td style="padding: 9px;">1,70</td>
+                            <td style="padding: 9px;">48,7%</td>
+                            <td style="padding: 9px; color: #16a34a; font-weight: 700;">+124</td>
+                        </tr>
+                        <tr style="background: #ffffff;">
+                            <td style="padding: 9px; font-weight: 700;">5</td>
+                            <td style="padding: 9px 14px; text-align: left; font-weight: 600;">Chelsea</td>
+                            <td style="padding: 9px;">170</td>
+                            <td style="padding: 9px;">83 / 100</td>
+                            <td style="padding: 9px; font-weight: 700;">593</td>
+                            <td style="padding: 9px;">1,68</td>
+                            <td style="padding: 9px;">48,2%</td>
+                            <td style="padding: 9px; color: #16a34a; font-weight: 700;">+160</td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("""
+            <div style="font-size: 11px; color: #64748b; margin-top: 14px; margin-bottom: 24px;">
+                Nguồn dữ liệu: Premier League (10 mùa) • Tổng số: 3.530 trận • Cập nhật: 2026/2027
+            </div>
+        """, unsafe_allow_html=True)
+
     # =========================================================================
     # CHẾ ĐỘ 4: BẢNG XẾP HẠNG & SÂN NHÀ / SÂN KHÁCH
     # =========================================================================
@@ -465,6 +595,12 @@ def run_streamlit_app():
             use_container_width=True,
             hide_index=True
         )
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.subheader("Trực Quan Hóa Bảng Xếp Hạng & Phân Tầng Mục Tiêu")
+        fig_standings = plot_standings_overview(standings, selected_season)
+        st.pyplot(fig_standings)
+        st.caption("💡 **Phân tầng BXH:** Xanh dương (Top 4 - Champions League), Xanh ngọc (Top 5-6 - Europa League), Xám (Nhóm an toàn giữa bảng), Đỏ (Top 3 cuối bảng - Nguy cơ xuống hạng).")
 
         st.markdown("---")
         tab_h, tab_a = st.tabs(["Bảng Xếp Hạng Sân Nhà (Home Form)", "Bảng Xếp Hạng Sân Khách (Away Form)"])
@@ -488,9 +624,10 @@ def run_streamlit_app():
         st.subheader("TRA CỨU & KHAI THÁC TOÀN BỘ DỮ LIỆU GIẢI ĐẤU (3,530 TRẬN)")
         st.write("Toàn bộ dữ liệu lịch sử các mùa giải Premier League đã được làm sạch, đồng bộ hóa tên đội và trích xuất các biến kỹ thuật.")
 
-        tab_matches, tab_teams = st.tabs([
+        tab_matches, tab_teams, tab_preproc = st.tabs([
             "Danh Sách Chi Tiết Trận Đấu (3,530 Trận)",
-            "Tổng Hợp Tất Cả 34 Câu Lạc Bộ (10 Mùa Giải)"
+            "Tổng Hợp Tất Cả 34 Câu Lạc Bộ (10 Mùa Giải)",
+            "Quy Trình Tiền Xử Lý & Feature Engineering"
         ])
 
         with tab_matches:
@@ -630,6 +767,42 @@ def run_streamlit_app():
                 height=520,
                 hide_index=True
             )
+
+        with tab_preproc:
+            st.subheader("2. QUY TRÌNH TIỀN XỬ LÝ DỮ LIỆU & FEATURE ENGINEERING")
+            st.write("Quy trình tiền xử lý được thiết kế khép kín và tự động hóa trong module `data_processing/load_data.py`, tuân thủ nghiêm ngặt các bước chuẩn hóa chất lượng dữ liệu khoa học:")
+
+            p_col1, p_col2 = st.columns(2)
+            with p_col1:
+                st.markdown("""
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); height: 100%;">
+                        <h4 style="color: #0284c7; font-weight: 800; margin-top: 0;">1. Đồng bộ hóa định danh câu lạc bộ</h4>
+                        <p style="font-size: 13.5px; line-height: 1.6; color: #334155;">
+                            Xây dựng bảng ánh xạ (Mapping Table) hợp nhất các tên gọi biến thể của 34 câu lạc bộ (ví dụ: <code>'Manchester United'</code>, <code>'Man Utd'</code> &rarr; <code>'Man United'</code>; <code>'Wolverhampton Wanderers'</code> &rarr; <code>'Wolves'</code>).
+                        </p>
+                        <h4 style="color: #0284c7; font-weight: 800; margin-top: 20px;">2. Xử lý triệt để dữ liệu khuyết thiếu</h4>
+                        <p style="font-size: 13.5px; line-height: 1.6; color: #334155;">
+                            Loại bỏ các bản ghi trận đấu bị hoãn hoặc hủy do thời tiết/dịch bệnh khi chưa có tỷ số chính thức, đảm bảo tập dữ liệu cốt lõi đạt <b>100.0% tính toàn vẹn (Zero Missing Values)</b>.
+                        </p>
+                    </div>
+                """, unsafe_allow_html=True)
+
+            with p_col2:
+                st.markdown("""
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); height: 100%;">
+                        <h4 style="color: #0284c7; font-weight: 800; margin-top: 0;">3. Chuẩn hóa thời gian ISO và ép kiểu số liệu</h4>
+                        <p style="font-size: 13.5px; line-height: 1.6; color: #334155;">
+                            Chuẩn hóa trường <code>Date</code> sang ISO (<code>YYYY-MM-DD</code>), ép kiểu số nguyên cho bàn thắng, thẻ phạt, phạt góc và cú sút.
+                        </p>
+                        <h4 style="color: #0284c7; font-weight: 800; margin-top: 20px;">4. Kỹ thuật tạo biến đặc trưng phái sinh (Feature Engineering)</h4>
+                        <ul style="font-size: 13px; line-height: 1.65; color: #334155; margin-bottom: 0; padding-left: 20px;">
+                            <li><b>Điểm số trận đấu:</b> <code>HomePoints</code>, <code>AwayPoints</code> (3 điểm thắng, 1 điểm hòa, 0 điểm thua).</li>
+                            <li><b>Hiệu số và tổng bàn thắng:</b> <code>GoalDifference = FTHG - FTAG</code>; <code>TotalGoals = FTHG + FTAG</code>.</li>
+                            <li><b>Biến thị trường đối sánh:</b> <code>Over25</code> (Tổng bàn &gt; 2.5), <code>BTTS</code> (Cả hai đội cùng ghi bàn).</li>
+                            <li><b>Phong độ lăn thời gian (Rolling Form 5 trận & 10 trận):</b> Dùng hàm rolling window trên chuỗi thời gian thi đấu để tính toán điểm số trung bình, bàn thắng ghi được và bàn thua phải nhận của từng đội trước mỗi vòng đấu.</li>
+                        </ul>
+                    </div>
+                """, unsafe_allow_html=True)
 
 def run_cli_mode():
     """Chạy kiểm tra trên terminal khi gọi python app.py."""

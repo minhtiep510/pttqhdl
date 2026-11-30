@@ -459,3 +459,122 @@ def plot_momentum_trend(momentum1, momentum2, team1, team2, save_path=None):
         plt.savefig(save_path, dpi=300, bbox_inches='tight')
         plt.close()
     return fig
+
+def plot_step21_time_series(df, save_path=None):
+    """
+    Vẽ 2 biểu đồ chuỗi thời gian phân tích 10 mùa giải Premier League theo thiết kế:
+    1. BÀN THẮNG TRUNG BÌNH / TRẬN QUA 10 MÙA (Area Line Chart)
+    2. TỶ LỆ THẮNG SÂN NHÀ VS SÂN KHÁCH (%) với chú thích điểm bất thường mùa 20/21
+    """
+    seasons_raw = sorted(df['Season'].dropna().unique())
+    s_labels = [s.split('-')[0][-2:] + '/' + s.split('-')[1][-2:] if '-' in s else s for s in seasons_raw]
+
+    avg_goals = []
+    home_win = []
+    away_win = []
+
+    for s in seasons_raw:
+        sub = df[df['Season'] == s]
+        tot = len(sub)
+        gf = sub['FTHG'].sum() + sub['FTAG'].sum()
+        avg_goals.append(round(gf / tot, 2))
+        home_win.append(round(len(sub[sub['FTR'] == 'H']) / tot * 100, 1))
+        away_win.append(round(len(sub[sub['FTR'] == 'A']) / tot * 100, 1))
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 4.8))
+    x = np.arange(len(s_labels))
+
+    # BIỂU ĐỒ 1: BÀN THẮNG TB / TRẬN
+    ax1.plot(x, avg_goals, color='#0284c7', marker='s', markersize=5, linewidth=2.5, zorder=4)
+    ax1.fill_between(x, avg_goals, 2.58, color='#e0f2fe', alpha=0.6, zorder=2)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(s_labels, fontsize=9.5, weight='bold')
+    ax1.set_ylabel("Bàn / trận", fontsize=10, weight='bold', color='#475569')
+    ax1.set_ylim(2.4, 3.55)
+    ax1.set_yticks([2.4, 2.6, 2.8, 3.0, 3.2, 3.4])
+    ax1.set_title("BÀN THẮNG TRUNG BÌNH / TRẬN QUA 10 MÙA", fontsize=11, weight='bold', pad=12, color='#0f172a')
+    ax1.grid(axis='y', linestyle='-', color='#e2e8f0', alpha=0.8, zorder=1)
+    ax1.grid(axis='x', linestyle='-', color='#f1f5f9', alpha=0.8, zorder=1)
+
+    for i, txt in enumerate(avg_goals):
+        ax1.annotate(f"{txt:.2f}", (x[i], txt + 0.04), ha='center', fontsize=8.5, weight='bold', color='#0f172a')
+
+    # BIỂU ĐỒ 2: TỶ LỆ THẮNG SÂN NHÀ VS SÂN KHÁCH
+    ax2.plot(x, home_win, color='#0284c7', marker='o', markersize=5.5, linewidth=2.2, label='Chủ nhà thắng (%)', zorder=4)
+    ax2.plot(x, away_win, color='#dc2626', marker='s', markersize=5, linewidth=2.2, label='Khách thắng (%)', zorder=4)
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(s_labels, fontsize=9.5, weight='bold')
+    ax2.set_ylabel("Tỷ lệ (%)", fontsize=10, weight='bold', color='#475569')
+    ax2.set_ylim(25, 53)
+    ax2.set_yticks([25, 30, 35, 40, 45, 50])
+    ax2.set_title("TỶ LỆ THẮNG SÂN NHÀ VS SÂN KHÁCH (%)", fontsize=11, weight='bold', pad=12, color='#0f172a')
+    ax2.legend(loc='upper right', fontsize=8.5, frameon=True, facecolor='white', edgecolor='#cbd5e1')
+    ax2.grid(axis='y', linestyle='-', color='#e2e8f0', alpha=0.8, zorder=1)
+    ax2.grid(axis='x', linestyle='-', color='#f1f5f9', alpha=0.8, zorder=1)
+
+    # Chú thích điểm bất thường mùa 2020-2021 (Không khán giả)
+    idx_covid = 3
+    ax2.annotate("20/21 (Không khán giả)\nNhà 37.9% < Khách 40.3%",
+                 xy=(idx_covid, 39.1), xycoords='data',
+                 xytext=(idx_covid - 1.8, 43.5), textcoords='data',
+                 arrowprops=dict(arrowstyle="->", color='#334155', lw=1.2),
+                 bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="#94a3b8", lw=1),
+                 fontsize=8.5, weight='bold', color='#0f172a')
+
+    plt.tight_layout()
+    if save_path:
+        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        plt.close()
+    return fig
+
+def plot_standings_overview(standings_df, season_name="", save_path=None):
+    """
+    Vẽ biểu đồ thanh ngang trực quan hóa bảng xếp hạng điểm số và hiệu số giải đấu.
+    Phân tầng màu sắc: Top 4 (C1), Top 5-6 (C2/C3), Nhóm giữa BXH, Top 3 cuối bảng (Xuống hạng).
+    """
+    df_sorted = standings_df.sort_values(by="Rank", ascending=False).copy()
+    fig, ax = plt.subplots(figsize=(10, max(6, len(df_sorted) * 0.38)))
+
+    n_teams = len(df_sorted)
+    colors = []
+    for rank in df_sorted['Rank']:
+        if rank <= 4:
+            colors.append('#0284c7')
+        elif rank <= 6:
+            colors.append('#0d9488')
+        elif rank > n_teams - 3:
+            colors.append('#dc2626')
+        else:
+            colors.append('#64748b')
+
+    bars = ax.barh(df_sorted['Team'], df_sorted['PTS'], color=colors, height=0.65, zorder=3)
+    ax.set_xlabel("Điểm số (PTS)", fontsize=10.5, weight='bold')
+    title_suffix = f" - MÙA GIẢI {season_name}" if season_name else ""
+    ax.set_title(f"BẢNG XẾP HẠNG ĐIỂM SỐ VÀ HIỆU SỐ BÀN THẮNG{title_suffix}", fontsize=12, weight='bold', pad=12)
+    ax.grid(axis='x', linestyle='--', alpha=0.5, zorder=0)
+
+    for bar, (_, row) in zip(bars, df_sorted.iterrows()):
+        pts = int(row['PTS'])
+        gd = int(row['GD'])
+        gd_str = f"+{gd}" if gd > 0 else str(gd)
+        ax.text(bar.get_width() + 0.8, bar.get_y() + bar.get_height() / 2,
+                f"{pts}đ (HS: {gd_str})", va='center', ha='left', fontsize=8.5, weight='bold', color='#1e293b')
+
+    max_pts = df_sorted['PTS'].max() if not df_sorted.empty else 100
+    ax.set_xlim(0, max_pts * 1.18)
+
+    legend_elements = [
+        Line2D([0], [0], color='#0284c7', lw=6, label='Top 4 (Champions League)'),
+        Line2D([0], [0], color='#0d9488', lw=6, label='Top 5-6 (Europa / Conference League)'),
+        Line2D([0], [0], color='#64748b', lw=6, label='Nhóm an toàn giữa BXH'),
+        Line2D([0], [0], color='#dc2626', lw=6, label='Top 3 cuối bảng (Nguy cơ xuống hạng)')
+    ]
+    ax.legend(handles=legend_elements, loc='lower right', frameon=True, fontsize=8.5)
+
+    plt.tight_layout()
+    if save_path:
+        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        plt.close()
+    return fig

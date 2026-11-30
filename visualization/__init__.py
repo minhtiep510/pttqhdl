@@ -13,7 +13,9 @@ from .charts import (
     plot_single_team_home_away,
     plot_poisson_heatmap,
     plot_correlation_heatmap,
-    plot_goal_distribution
+    plot_goal_distribution,
+    plot_step21_time_series,
+    plot_standings_overview
 )
 
 __all__ = [
@@ -26,5 +28,7 @@ __all__ = [
     "plot_single_team_home_away",
     "plot_poisson_heatmap",
     "plot_correlation_heatmap",
-    "plot_goal_distribution"
+    "plot_goal_distribution",
+    "plot_step21_time_series",
+    "plot_standings_overview"
 ]
