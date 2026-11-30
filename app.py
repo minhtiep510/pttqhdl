@@ -39,14 +39,21 @@ from analysis.h2h_analysis import (
     get_head_to_head_summary,
     get_head_to_head_matches
 )
+import importlib
+import analysis.ml_features as _ml_feat_mod
+import analysis.train_models as _ml_train_mod
+import analysis.predict_models as _ml_pred_mod
+import visualization.charts as _charts_mod
+importlib.reload(_ml_feat_mod)
+importlib.reload(_ml_train_mod)
+importlib.reload(_ml_pred_mod)
+importlib.reload(_charts_mod)
+
 from analysis.train_models import train_and_compare_models
 from analysis.predict_models import (
     load_ml_artifacts,
     predict_match_all_models
 )
-import importlib
-import visualization.charts as _charts_mod
-importlib.reload(_charts_mod)
 
 from visualization.charts import (
     plot_radar_metrics,
@@ -171,8 +178,15 @@ def run_streamlit_app():
         return load_all_data()
 
     @st.cache_resource
-    def get_ml_bundle():
+    def _load_ml_cached(cache_key):
         return load_ml_artifacts(df=get_data())
+
+    def get_ml_bundle():
+        csv_p = os.path.join(PROJECT_ROOT, "results", "model_comparison.csv")
+        mlp_p = os.path.join(PROJECT_ROOT, "models", "neural_network_mlp.joblib")
+        k1 = os.path.getmtime(csv_p) if os.path.exists(csv_p) else 0.0
+        k2 = os.path.getmtime(mlp_p) if os.path.exists(mlp_p) else 0.0
+        return _load_ml_cached((k1, k2))
 
     try:
         df = get_data()
@@ -829,16 +843,8 @@ def run_streamlit_app():
             if ml_home == ml_away:
                 st.error("Vui lòng chọn 2 câu lạc bộ khác nhau để chạy dự đoán!")
             else:
-                with st.expander("Tùy chọn: Nhập tỷ lệ thị trường tham chiếu trước trận (B365H / B365D / B365A)"):
-                    use_custom_odds = st.checkbox("Sử dụng tỷ lệ B365 tự nhập (mặc định hệ thống tự ước lượng từ lịch sử gần nhất)", value=False)
-                    oc1, oc2, oc3 = st.columns(3)
-                    od_h = oc1.number_input(f"B365 {ml_home} thắng (H)", min_value=1.05, max_value=30.0, value=2.10, step=0.05)
-                    od_d = oc2.number_input("B365 Hòa (D)", min_value=1.05, max_value=20.0, value=3.40, step=0.05)
-                    od_a = oc3.number_input(f"B365 {ml_away} thắng (A)", min_value=1.05, max_value=30.0, value=3.30, step=0.05)
-                custom_odds = (od_h, od_d, od_a) if use_custom_odds else None
-
                 ml_out = predict_match_all_models(
-                    df, ml_home, ml_away, loaded_models, feature_cols, ml_results_df, b365_odds=custom_odds
+                    df, ml_home, ml_away, loaded_models, feature_cols, ml_results_df
                 )
                 best_pred = ml_out["BestPrediction"]
                 ens = ml_out["Ensemble"]
@@ -946,7 +952,7 @@ def run_streamlit_app():
                 if st.button("Huấn luyện lại toàn bộ 5 mô hình (Retrain)", type="primary"):
                     with st.spinner("Đang huấn luyện lại 5 mô hình trên toàn bộ dữ liệu 10 mùa..."):
                         train_and_compare_models(df=df)
-                        get_ml_bundle.clear()
+                        _load_ml_cached.clear()
                     st.success("Đã huấn luyện lại và cập nhật thành công cả 5 mô hình!")
                     st.rerun()
 

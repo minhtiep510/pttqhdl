@@ -63,7 +63,6 @@ def predict_match_all_models(
     loaded_models=None,
     feature_cols=None,
     results_df=None,
-    b365_odds=None,
 ):
     """
     Dự đoán xác suất đội thắng 1X2 (Chủ nhà thắng / Hòa / Khách thắng)
@@ -73,7 +72,7 @@ def predict_match_all_models(
         loaded_models, feature_cols, results_df, _ = load_ml_artifacts(df=df)
 
     X_live, raw_feats = build_single_match_features(
-        df, home_team, away_team, feature_cols, b365_odds=b365_odds
+        df, home_team, away_team, feature_cols
     )
 
     per_model = []

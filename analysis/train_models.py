@@ -23,11 +23,12 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, log_loss
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import PowerTransformer, StandardScaler
 from sklearn.svm import SVC
 import xgboost as xgb
 
@@ -78,17 +79,16 @@ def get_default_models():
         ),
         "Neural Network (MLP)": Pipeline(
             [
-                ("scaler", StandardScaler()),
+                ("scaler", PowerTransformer()),
+                ("sel", SelectKBest(f_classif, k=20)),
                 (
                     "mlp",
                     MLPClassifier(
-                        hidden_layer_sizes=(16,),
+                        hidden_layer_sizes=(48,),
                         activation="tanh",
-                        alpha=9.0,
-                        learning_rate_init=0.005,
-                        max_iter=500,
-                        early_stopping=True,
-                        n_iter_no_change=15,
+                        alpha=4.0,
+                        learning_rate_init=0.003,
+                        max_iter=400,
                         random_state=42,
                     ),
                 ),

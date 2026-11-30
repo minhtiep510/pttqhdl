@@ -264,12 +264,11 @@ def build_single_match_features(
     away_team: str,
     feature_cols: list[str],
     window: int = 5,
-    b365_odds: tuple[float, float, float] | None = None,
 ):
     """
     Tạo vector 40 đặc trưng cho 1 trận sắp diễn ra (home_team vs away_team)
     bằng cách lấy đúng phong độ 5 trận mới nhất, phong độ sân bãi, H2H 5 trận gần nhất
-    và xác suất ngụ ý thị trường (nhập trực tiếp hoặc ước lượng từ sức mạnh thị trường gần nhất của 2 đội).
+    và tự động ước lượng xác suất ngụ ý thị trường từ lịch sử gần nhất của 2 đội.
     """
     data = df.sort_values("Date").reset_index(drop=True).copy()
 
@@ -368,24 +367,16 @@ def build_single_match_features(
     row["Away_ShotAccuracy_Roll"] = row[f"Away_ShotsTarget_roll_{window}"] / (row[f"Away_Shots_roll_{window}"] + 1e-5)
     row["Diff_ShotAccuracy_Roll"] = row["Home_ShotAccuracy_Roll"] - row["Away_ShotAccuracy_Roll"]
 
-    # Xác suất ngụ ý từ thị trường (Odds_Prob_H, Odds_Prob_D, Odds_Prob_A)
-    if b365_odds is not None and all(v > 1.0 for v in b365_odds):
-        ph, pd_, pa = 1.0 / b365_odds[0], 1.0 / b365_odds[1], 1.0 / b365_odds[2]
-        tot_p = ph + pd_ + pa
-        row["Odds_Prob_H"] = ph / tot_p
-        row["Odds_Prob_D"] = pd_ / tot_p
-        row["Odds_Prob_A"] = pa / tot_p
-    else:
-        # Ước lượng tự động từ xác suất thị trường gần nhất của 2 đội (có ưu thế sân nhà)
-        h_mkt = _m(h_venue if len(h_venue) > 0 else h_rec, "ImpliedWin", 0.44)
-        a_mkt = _m(a_venue if len(a_venue) > 0 else a_rec, "ImpliedWin", 0.32)
-        h_mkt = max(0.08, min(0.85, h_mkt))
-        a_mkt = max(0.08, min(0.85, a_mkt))
-        draw_p = max(0.16, 0.28 - abs(h_mkt - a_mkt) * 0.22)
-        rem = 1.0 - draw_p
-        row["Odds_Prob_H"] = rem * (h_mkt / (h_mkt + a_mkt))
-        row["Odds_Prob_D"] = draw_p
-        row["Odds_Prob_A"] = rem * (a_mkt / (h_mkt + a_mkt))
+    # Ước lượng tự động xác suất ngụ ý thị trường từ lịch sử gần nhất của 2 đội (có ưu thế sân nhà)
+    h_mkt = _m(h_venue if len(h_venue) > 0 else h_rec, "ImpliedWin", 0.44)
+    a_mkt = _m(a_venue if len(a_venue) > 0 else a_rec, "ImpliedWin", 0.32)
+    h_mkt = max(0.08, min(0.85, h_mkt))
+    a_mkt = max(0.08, min(0.85, a_mkt))
+    draw_p = max(0.16, 0.28 - abs(h_mkt - a_mkt) * 0.22)
+    rem = 1.0 - draw_p
+    row["Odds_Prob_H"] = rem * (h_mkt / (h_mkt + a_mkt))
+    row["Odds_Prob_D"] = draw_p
+    row["Odds_Prob_A"] = rem * (a_mkt / (h_mkt + a_mkt))
 
     X_live = pd.DataFrame([[row.get(c, 0.0) for c in feature_cols]], columns=feature_cols)
     return X_live, row
