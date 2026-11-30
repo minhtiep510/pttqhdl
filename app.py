@@ -2,7 +2,7 @@
 Football Analytics & Match Prediction Application
 Giao diện trực quan hóa thể thao cao cấp (Sports Analytics Dashboard):
 1.  Hồ sơ & Thống kê Chi tiết Từng Đội Bóng (Single Team Explorer)
-2.  So sánh Đối đầu & Dự đoán Trận đấu (Head-to-Head & Poisson Predictor)
+2.  So sánh Đối đầu & Dự đoán Đội Thắng (5 Mô hình ML & Deep Learning)
 3.  Khám phá Dữ liệu Toàn giải (League Overview & Correlation EDA)
 4.  Bảng Xếp Hạng & Thống kê Sân nhà / Sân khách (Standings)
 """
@@ -33,12 +33,16 @@ from analysis.form_analysis import (
 from analysis.goal_analysis import (
     get_descriptive_stats,
     get_correlation_analysis,
-    get_team_goal_stats,
-    predict_poisson_goals
+    get_team_goal_stats
 )
 from analysis.h2h_analysis import (
     get_head_to_head_summary,
     get_head_to_head_matches
+)
+from analysis.train_models import train_and_compare_models
+from analysis.predict_models import (
+    load_ml_artifacts,
+    predict_match_all_models
 )
 import importlib
 import visualization.charts as _charts_mod
@@ -52,11 +56,13 @@ from visualization.charts import (
     plot_h2h_donut,
     plot_home_away_bars,
     plot_single_team_home_away,
-    plot_poisson_heatmap,
     plot_correlation_heatmap,
     plot_goal_distribution,
     plot_step21_time_series,
-    plot_standings_overview
+    plot_standings_overview,
+    plot_ml_benchmark,
+    plot_ml_confusion_matrix,
+    plot_ml_win_probabilities
 )
 
 def render_form_badges_html(form_list):
@@ -155,7 +161,7 @@ def run_streamlit_app():
     st.markdown("""
         <div class="app-hero">
             <h1>HỆ THỐNG PHÂN TÍCH DỮ LIỆU & NHẬN ĐỊNH BÓNG ĐÁ</h1>
-            <p>Môn Phân tích và Trực quan hóa Dữ liệu • Khám phá phong độ, lịch sử đối đầu & mô hình Poisson</p>
+            <p>Môn Phân tích và Trực quan hóa Dữ liệu • Khám phá phong độ, lịch sử đối đầu &amp; dự đoán đội thắng bằng 5 mô hình ML/DL</p>
         </div>
     """, unsafe_allow_html=True)
 
@@ -163,6 +169,10 @@ def run_streamlit_app():
     @st.cache_data
     def get_data():
         return load_all_data()
+
+    @st.cache_resource
+    def get_ml_bundle():
+        return load_ml_artifacts(df=get_data())
 
     try:
         df = get_data()
@@ -182,12 +192,13 @@ def run_streamlit_app():
             "So Sánh & Nhận Định Cặp Đấu",
             "Khám Phá Toàn Giải (EDA)",
             "Bảng Xếp Hạng & Sân Nhà/Khách",
-            "Tra Cứu Toàn Bộ Dữ Liệu (All Data)"
+            "Tra Cứu Toàn Bộ Dữ Liệu (All Data)",
+            "Dự Đoán AI & So Sánh 5 Mô Hình"
         ],
         index=0
     )
 
-    if nav_mode != "Tra Cứu Toàn Bộ Dữ Liệu (All Data)":
+    if nav_mode not in ("Tra Cứu Toàn Bộ Dữ Liệu (All Data)", "Dự Đoán AI & So Sánh 5 Mô Hình"):
         st.sidebar.markdown("---")
         st.sidebar.markdown("### BỘ LỌC DỮ LIỆU")
         selected_season = st.sidebar.selectbox("Mùa giải:", seasons, index=0)
@@ -362,38 +373,42 @@ def run_streamlit_app():
             st.error("Vui lòng chọn 2 đội bóng khác nhau để nhận định đối đầu!")
             return
 
-        pred = predict_poisson_goals(df_filtered, home_team, away_team)
+        loaded_models, feature_cols, ml_results_df, _ = get_ml_bundle()
+        ml_out = predict_match_all_models(df, home_team, away_team, loaded_models, feature_cols, ml_results_df)
+        best_pred = ml_out.get("BestPrediction", {})
+        ens = ml_out.get("Ensemble", {})
         h2h_sum = get_head_to_head_summary(df, home_team, away_team, n=h2h_limit)
         h2h_matches = get_head_to_head_matches(df, home_team, away_team, n=h2h_limit)
 
-        # Matchup Live Banner
+        # Matchup Live Banner (Dự đoán đội thắng theo 5 mô hình ML/DL - 40 đặc trưng)
+        f_live = ml_out["Features"]
         st.markdown(f"""
             <div class="matchup-card">
                 <div style="display: flex; justify-content: space-between; align-items: center; text-align: center;">
                     <div style="flex: 1;">
-                        <span style="font-size: 12px; font-weight: 700; color: #38bdf8; text-transform: uppercase;">CHỦ NHÀ</span>
+                        <span style="font-size: 12px; font-weight: 700; color: #38bdf8; text-transform: uppercase;">CHỦ NHÀ • SÂN NHÀ {f_live['Home_Points_venue_roll_5']:.2f} đ/trận</span>
                         <h2 style="font-size: 26px; font-weight: 800; color: #ffffff; margin: 4px 0;">{home_team}</h2>
-                        <span style="font-size: 13px; color: #94a3b8;">Bàn thắng kỳ vọng: <b>{pred.get('ExpHomeGoals', 0)}</b></span>
+                        <span style="font-size: 13px; color: #94a3b8;">5 trận gần nhất: <b>{f_live['Home_Points_roll_5']:.2f} đ/trận</b> • <b>{f_live['Home_GF_roll_5']:.2f} bàn</b></span>
                     </div>
                     <div style="padding: 0 24px;">
-                        <span style="background: #e2e8f0; color: #0f172a; font-weight: 900; font-size: 14px; padding: 6px 14px; border-radius: 20px;">VS</span>
-                        <div style="font-size: 12px; color: #cbd5e1; margin-top: 8px;">Mô hình Poisson</div>
+                        <span style="background: #22c55e; color: #0f172a; font-weight: 900; font-size: 13px; padding: 6px 14px; border-radius: 20px;">{best_pred.get('Predicted', 'VS').upper()}</span>
+                        <div style="font-size: 12px; color: #cbd5e1; margin-top: 8px;">Mô hình tối ưu: <b>{ml_out['BestModel']}</b></div>
                     </div>
                     <div style="flex: 1;">
-                        <span style="font-size: 12px; font-weight: 700; color: #f43f5e; text-transform: uppercase;">ĐỘI KHÁCH</span>
+                        <span style="font-size: 12px; font-weight: 700; color: #f43f5e; text-transform: uppercase;">ĐỘI KHÁCH • SÂN KHÁCH {f_live['Away_Points_venue_roll_5']:.2f} đ/trận</span>
                         <h2 style="font-size: 26px; font-weight: 800; color: #ffffff; margin: 4px 0;">{away_team}</h2>
-                        <span style="font-size: 13px; color: #94a3b8;">Bàn thắng kỳ vọng: <b>{pred.get('ExpAwayGoals', 0)}</b></span>
+                        <span style="font-size: 13px; color: #94a3b8;">5 trận gần nhất: <b>{f_live['Away_Points_roll_5']:.2f} đ/trận</b> • <b>{f_live['Away_GF_roll_5']:.2f} bàn</b></span>
                     </div>
                 </div>
             </div>
         """, unsafe_allow_html=True)
 
-        # Thanh xác suất Poisson
-        st.subheader("Xác Suất Dự Đoán Kết Quả Trận Đấu (Poisson PMF)")
-        p_c1, p_c2, p_c3 = st.columns(3)
-        p_c1.metric(f"{home_team} Thắng", f"{pred.get('HomeWinProb', 0)}%")
-        p_c2.metric("Kết quả Hòa", f"{pred.get('DrawProb', 0)}%")
-        p_c3.metric(f"{away_team} Thắng", f"{pred.get('AwayWinProb', 0)}%")
+        # Thanh xác suất dự đoán đội thắng từ 5 mô hình ML/DL
+        st.subheader(f"Xác Suất Dự Đoán Đội Thắng — {ml_out['BestModel']} (Tối ưu Log-Loss)")
+        m_c1, m_c2, m_c3 = st.columns(3)
+        m_c1.metric(f"{home_team} Thắng (H)", f"{best_pred.get('HomeWinProb', 0)}%", delta=f"TB 5 mô hình: {ens.get('Home', 0)}%")
+        m_c2.metric("Kết quả Hòa (D)", f"{best_pred.get('DrawProb', 0)}%", delta=f"TB 5 mô hình: {ens.get('Draw', 0)}%")
+        m_c3.metric(f"{away_team} Thắng (A)", f"{best_pred.get('AwayWinProb', 0)}%", delta=f"TB 5 mô hình: {ens.get('Away', 0)}%")
 
         st.markdown("<br>", unsafe_allow_html=True)
 
@@ -407,15 +422,24 @@ def run_streamlit_app():
             st.caption("💡 **Cách đọc biểu đồ:** Vòng tròn đứt đoạn 50đ là chuẩn trung bình giải. Chỉ số ghi rõ điểm cụ thể của từng đội để đối chiếu trực tiếp ai vượt trội hơn.")
 
         with col_right:
-            st.subheader("2. Ma Trận Xác Suất Tỷ Số (Poisson Model)")
-            fig_poisson = plot_poisson_heatmap(pred.get("ScoreMatrix", []), home_team, away_team)
-            st.pyplot(fig_poisson)
-            st.caption("💡 **Cách đọc ma trận:** Ô tỷ số đóng khung viền đỏ nổi bật có xác suất xuất hiện cao nhất theo mô hình phân phối Poisson.")
+            st.subheader("2. Dự Đoán Đội Thắng Theo 5 Mô Hình ML & Deep Learning")
+            fig_ml_cmp = plot_ml_win_probabilities(ml_out["ProbsDict"], home_team, away_team)
+            st.pyplot(fig_ml_cmp)
+            st.caption("💡 **Cách đọc biểu đồ:** Mỗi thanh thể hiện phân bổ xác suất Thắng nhà (Xanh) – Hòa (Xám) – Thắng khách (Đỏ) của từng mô hình học máy.")
 
-            st.write("**Top 5 kịch bản tỷ số có xác suất xuất hiện cao nhất:**")
-            top_df = pd.DataFrame(pred.get("TopScores", []))
-            if not top_df.empty:
-                st.dataframe(top_df[["Score", "ProbPct"]].rename(columns={"Score": "Kịch bản Tỷ số", "ProbPct": "Xác suất (%)"}), hide_index=True)
+            st.write("**Tổng hợp nhận định chi tiết từ cả 5 mô hình:**")
+            ml_tbl = pd.DataFrame(ml_out["PerModel"])[
+                ["Model", "HomeWinProb", "DrawProb", "AwayWinProb", "Predicted", "Test_Accuracy", "Test_LogLoss"]
+            ].rename(columns={
+                "Model": "Mô hình",
+                "HomeWinProb": f"{home_team} (%)",
+                "DrawProb": "Hòa (%)",
+                "AwayWinProb": f"{away_team} (%)",
+                "Predicted": "Dự đoán",
+                "Test_Accuracy": "Acc (%)",
+                "Test_LogLoss": "Log-Loss"
+            })
+            st.dataframe(ml_tbl, use_container_width=True, hide_index=True)
 
         st.markdown("---")
         st.subheader(f"3. Lịch Sử Đối Đầu Trực Tiếp ({h2h_sum.get('TotalMatches', 0)} trận gần nhất)")
@@ -776,7 +800,166 @@ def run_streamlit_app():
                 </div>
             """, unsafe_allow_html=True)
 
-       
+    # =========================================================================
+    # CHẾ ĐỘ 6: DỰ ĐOÁN AI & SO SÁNH 5 MÔ HÌNH (ML + DEEP LEARNING)
+    # =========================================================================
+    elif nav_mode == "Dự Đoán AI & So Sánh 5 Mô Hình":
+        st.subheader("HỆ THỐNG DỰ ĐOÁN KẾT QUẢ TRẬN ĐẤU BẰNG 5 MÔ HÌNH MACHINE LEARNING & DEEP LEARNING")
+        st.write(
+            "Tích hợp 4 mô hình Machine Learning (Logistic Regression, Random Forest, SVM, XGBoost) "
+            "và 1 mô hình Deep Learning (Neural Network MLP), huấn luyện và kiểm thử theo chuẩn chuỗi thời gian 80/20 (No Data Leakage)."
+        )
+
+        loaded_models, feature_cols, ml_results_df, ml_meta = get_ml_bundle()
+
+        tab_pred, tab_bench = st.tabs([
+            "Dự Đoán Đội Thắng (5 Mô Hình ML & DL)",
+            "Đánh Giá & Ma Trận Nhầm Lẫn (Train/Test 80/20)"
+        ])
+
+        with tab_pred:
+            sel_c1, sel_c2 = st.columns(2)
+            with sel_c1:
+                h_def = all_teams.index("Arsenal") if "Arsenal" in all_teams else 0
+                ml_home = st.selectbox("Chọn Đội Nhà (Home Team):", all_teams, index=h_def, key="ml_home_team")
+            with sel_c2:
+                a_def = all_teams.index("Man City") if "Man City" in all_teams else min(1, len(all_teams) - 1)
+                ml_away = st.selectbox("Chọn Đội Khách (Away Team):", all_teams, index=a_def, key="ml_away_team")
+
+            if ml_home == ml_away:
+                st.error("Vui lòng chọn 2 câu lạc bộ khác nhau để chạy dự đoán!")
+            else:
+                with st.expander("Tùy chọn: Nhập tỷ lệ thị trường tham chiếu trước trận (B365H / B365D / B365A)"):
+                    use_custom_odds = st.checkbox("Sử dụng tỷ lệ B365 tự nhập (mặc định hệ thống tự ước lượng từ lịch sử gần nhất)", value=False)
+                    oc1, oc2, oc3 = st.columns(3)
+                    od_h = oc1.number_input(f"B365 {ml_home} thắng (H)", min_value=1.05, max_value=30.0, value=2.10, step=0.05)
+                    od_d = oc2.number_input("B365 Hòa (D)", min_value=1.05, max_value=20.0, value=3.40, step=0.05)
+                    od_a = oc3.number_input(f"B365 {ml_away} thắng (A)", min_value=1.05, max_value=30.0, value=3.30, step=0.05)
+                custom_odds = (od_h, od_d, od_a) if use_custom_odds else None
+
+                ml_out = predict_match_all_models(
+                    df, ml_home, ml_away, loaded_models, feature_cols, ml_results_df, b365_odds=custom_odds
+                )
+                best_pred = ml_out["BestPrediction"]
+                ens = ml_out["Ensemble"]
+                f_raw = ml_out["Features"]
+
+                # Banner kết quả dự đoán nổi bật
+                st.markdown(f"""
+                    <div class="matchup-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; text-align: center;">
+                            <div style="flex: 1;">
+                                <span style="font-size: 12px; font-weight: 700; color: #38bdf8; text-transform: uppercase;">CHỦ NHÀ • SÂN NHÀ {f_raw['Home_Points_venue_roll_5']:.2f} đ/trận</span>
+                                <h2 style="font-size: 26px; font-weight: 800; color: #ffffff; margin: 4px 0;">{ml_home}</h2>
+                                <span style="font-size: 13px; color: #94a3b8;">5 trận gần nhất: <b>{f_raw['Home_Points_roll_5']:.2f} đ/trận</b> • <b>{f_raw['Home_GF_roll_5']:.2f} bàn</b></span>
+                            </div>
+                            <div style="padding: 0 24px;">
+                                <span style="background: #22c55e; color: #0f172a; font-weight: 900; font-size: 13px; padding: 6px 14px; border-radius: 20px;">{best_pred.get('Predicted', '').upper()}</span>
+                                <div style="font-size: 12px; color: #cbd5e1; margin-top: 8px;">Mô hình tối ưu: <b>{ml_out['BestModel']}</b></div>
+                            </div>
+                            <div style="flex: 1;">
+                                <span style="font-size: 12px; font-weight: 700; color: #f43f5e; text-transform: uppercase;">ĐỘI KHÁCH • SÂN KHÁCH {f_raw['Away_Points_venue_roll_5']:.2f} đ/trận</span>
+                                <h2 style="font-size: 26px; font-weight: 800; color: #ffffff; margin: 4px 0;">{ml_away}</h2>
+                                <span style="font-size: 13px; color: #94a3b8;">5 trận gần nhất: <b>{f_raw['Away_Points_roll_5']:.2f} đ/trận</b> • <b>{f_raw['Away_GF_roll_5']:.2f} bàn</b></span>
+                            </div>
+                        </div>
+                    </div>
+                """, unsafe_allow_html=True)
+
+                # KPI Xác suất Ensemble 5 mô hình
+                st.markdown("**Xác suất dự đoán đội thắng (Trung bình 5 mô hình AI — Ensemble):**")
+                ec1, ec2, ec3 = st.columns(3)
+                ec1.metric(f"{ml_home} Thắng (H)", f"{ens['Home']}%", delta=f"{ml_out['BestModel']}: {best_pred['HomeWinProb']}%")
+                ec2.metric("Hòa (D)", f"{ens['Draw']}%", delta=f"{ml_out['BestModel']}: {best_pred['DrawProb']}%")
+                ec3.metric(f"{ml_away} Thắng (A)", f"{ens['Away']}%", delta=f"{ml_out['BestModel']}: {best_pred['AwayWinProb']}%")
+
+                st.markdown("<br>", unsafe_allow_html=True)
+                st.subheader("1. Biểu Đồ So Sánh Xác Suất Đội Thắng (1X2) Của 5 Mô Hình AI")
+                fig_probs = plot_ml_win_probabilities(ml_out["ProbsDict"], ml_home, ml_away)
+                st.pyplot(fig_probs)
+
+                st.subheader("2. Bảng Kết Quả Chi Tiết Từng Mô Hình")
+                df_ml_res = pd.DataFrame(ml_out["PerModel"])
+                df_ml_res["Tag"] = df_ml_res["IsBest"].apply(lambda x: "Tối ưu (Log-Loss)" if x else "")
+                st.dataframe(
+                    df_ml_res[["Model", "HomeWinProb", "DrawProb", "AwayWinProb", "Predicted", "Confidence", "Test_Accuracy", "Test_LogLoss", "Tag"]].rename(columns={
+                        "Model": "Mô hình",
+                        "HomeWinProb": f"{ml_home} thắng (%)",
+                        "DrawProb": "Hòa (%)",
+                        "AwayWinProb": f"{ml_away} thắng (%)",
+                        "Predicted": "Kết quả dự đoán",
+                        "Confidence": "Độ tự tin (%)",
+                        "Test_Accuracy": "Accuracy Test (%)",
+                        "Test_LogLoss": "Log-Loss Test",
+                        "Tag": "Ghi chú"
+                    }),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.subheader(f"3. Các Đặc Trưng Đầu Vào Trọng Tâm ({len(feature_cols)} Biến — No Data Leakage)")
+                feat_cmp_df = pd.DataFrame([
+                    {"Chỉ số đặc trưng": "Điểm TB 5 trận gần nhất (Rolling 5)", ml_home: f"{f_raw['Home_Points_roll_5']:.2f}", ml_away: f"{f_raw['Away_Points_roll_5']:.2f}"},
+                    {"Chỉ số đặc trưng": "Điểm TB 5 trận theo sân (Nhà / Khách)", ml_home: f"{f_raw['Home_Points_venue_roll_5']:.2f}", ml_away: f"{f_raw['Away_Points_venue_roll_5']:.2f}"},
+                    {"Chỉ số đặc trưng": "Bàn thắng TB 5 trận gần nhất", ml_home: f"{f_raw['Home_GF_roll_5']:.2f}", ml_away: f"{f_raw['Away_GF_roll_5']:.2f}"},
+                    {"Chỉ số đặc trưng": "Bàn thua TB 5 trận gần nhất", ml_home: f"{f_raw['Home_GA_roll_5']:.2f}", ml_away: f"{f_raw['Away_GA_roll_5']:.2f}"},
+                    {"Chỉ số đặc trưng": "Cú sút / Trúng đích TB 5 trận", ml_home: f"{f_raw['Home_Shots_roll_5']:.1f} / {f_raw['Home_ShotsTarget_roll_5']:.1f}", ml_away: f"{f_raw['Away_Shots_roll_5']:.1f} / {f_raw['Away_ShotsTarget_roll_5']:.1f}"},
+                    {"Chỉ số đặc trưng": "Tỷ lệ sút trúng đích (Shot Accuracy)", ml_home: f"{f_raw['Home_ShotAccuracy_Roll']*100:.1f}%", ml_away: f"{f_raw['Away_ShotAccuracy_Roll']*100:.1f}%"},
+                    {"Chỉ số đặc trưng": "Phạt góc / Thẻ vàng TB 5 trận", ml_home: f"{f_raw['Home_Corners_roll_5']:.1f} / {f_raw['Home_YellowCards_roll_5']:.1f}", ml_away: f"{f_raw['Away_Corners_roll_5']:.1f} / {f_raw['Away_YellowCards_roll_5']:.1f}"},
+                    {"Chỉ số đặc trưng": "Lịch sử H2H 5 trận (Điểm TB / Hiệu số TB chủ nhà)", ml_home: f"{f_raw['H2H_Home_Points_Avg']:.2f} đ | {f_raw['H2H_Home_GoalDiff_Avg']:+.2f}", ml_away: "—"},
+                    {"Chỉ số đặc trưng": "Xác suất ngụ ý thị trường (Odds_Prob H / D / A)", ml_home: f"{f_raw['Odds_Prob_H']*100:.1f}% (Hòa {f_raw['Odds_Prob_D']*100:.1f}%)", ml_away: f"{f_raw['Odds_Prob_A']*100:.1f}%"},
+                ])
+                st.dataframe(feat_cmp_df, use_container_width=True, hide_index=True)
+
+        with tab_bench:
+            best_row_bench = ml_results_df.sort_values("Log_Loss", ascending=True).iloc[0]
+            b1, b2, b3, b4 = st.columns(4)
+            b1.metric("Tập Huấn Luyện (80%)", f"{ml_meta['train_samples']:,} trận")
+            b2.metric("Tập Kiểm Thử (20%)", f"{ml_meta['test_samples']:,} trận")
+            b3.metric("Mốc chia Time-Series", ml_meta["split_date"])
+            b4.metric("Tối ưu Log-Loss", f"{best_row_bench['Model']}", delta=f"Log-Loss: {best_row_bench['Log_Loss']:.4f}")
+
+            st.markdown("<br>", unsafe_allow_html=True)
+            st.subheader("1. Biểu Đồ So Sánh Đa Chiều 5 Mô Hình (Accuracy, F1-Macro & Log-Loss)")
+            fig_bench = plot_ml_benchmark(ml_results_df)
+            st.pyplot(fig_bench)
+
+            st.markdown("---")
+            st.subheader("2. Bảng Tổng Hợp Đánh Giá & Ma Trận Nhầm Lẫn (Confusion Matrix)")
+            cm_col1, cm_col2 = st.columns([1.15, 1])
+            with cm_col1:
+                disp_bench = ml_results_df.copy()
+                disp_bench["Accuracy (%)"] = (disp_bench["Accuracy"] * 100).round(2)
+                st.dataframe(
+                    disp_bench[["Model", "Accuracy (%)", "F1_Macro", "Log_Loss"]].rename(columns={
+                        "Model": "Mô hình",
+                        "F1_Macro": "F1-Macro",
+                        "Log_Loss": "Log-Loss (Thấp hơn = Tốt hơn)"
+                    }),
+                    use_container_width=True,
+                    hide_index=True
+                )
+                st.caption(
+                    f"Dữ liệu huấn luyện sử dụng **{ml_meta['n_features']} biến đặc trưng** trước giờ bóng lăn "
+                    f"(Rolling {ml_meta['window']} trận + phong độ sân bãi + H2H + chênh lệch + xác suất ngụ ý thị trường B365)."
+                )
+                if st.button("Huấn luyện lại toàn bộ 5 mô hình (Retrain)", type="primary"):
+                    with st.spinner("Đang huấn luyện lại 5 mô hình trên toàn bộ dữ liệu 10 mùa..."):
+                        train_and_compare_models(df=df)
+                        get_ml_bundle.clear()
+                    st.success("Đã huấn luyện lại và cập nhật thành công cả 5 mô hình!")
+                    st.rerun()
+
+            with cm_col2:
+                cm_model_pick = st.selectbox(
+                    "Chọn mô hình xem Ma trận nhầm lẫn:",
+                    list(ml_results_df["Model"]),
+                    index=list(ml_results_df["Model"]).index(best_row_bench["Model"])
+                )
+                cm_data = ml_meta.get("confusion_matrices", {}).get(cm_model_pick)
+                if cm_data is not None:
+                    fig_cm = plot_ml_confusion_matrix(cm_data, cm_model_pick)
+                    st.pyplot(fig_cm)
 
 def run_cli_mode():
     """Chạy kiểm tra trên terminal khi gọi python app.py."""

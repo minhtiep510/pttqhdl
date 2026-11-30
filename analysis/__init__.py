@@ -15,13 +15,14 @@ from .form_analysis import (
 from .goal_analysis import (
     get_descriptive_stats,
     get_correlation_analysis,
-    get_team_goal_stats,
-    predict_poisson_goals
+    get_team_goal_stats
 )
 from .h2h_analysis import (
     get_head_to_head_summary,
     get_head_to_head_matches
 )
+from .train_models import train_and_compare_models
+from .predict_models import load_ml_artifacts, predict_match_all_models
 
 __all__ = [
     "get_recent_form",
@@ -34,7 +35,9 @@ __all__ = [
     "get_descriptive_stats",
     "get_correlation_analysis",
     "get_team_goal_stats",
-    "predict_poisson_goals",
     "get_head_to_head_summary",
-    "get_head_to_head_matches"
+    "get_head_to_head_matches",
+    "train_and_compare_models",
+    "load_ml_artifacts",
+    "predict_match_all_models"
 ]

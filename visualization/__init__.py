@@ -11,11 +11,13 @@ from .charts import (
     plot_h2h_donut,
     plot_home_away_bars,
     plot_single_team_home_away,
-    plot_poisson_heatmap,
     plot_correlation_heatmap,
     plot_goal_distribution,
     plot_step21_time_series,
-    plot_standings_overview
+    plot_standings_overview,
+    plot_ml_benchmark,
+    plot_ml_confusion_matrix,
+    plot_ml_win_probabilities
 )
 
 __all__ = [
@@ -26,9 +28,11 @@ __all__ = [
     "plot_h2h_donut",
     "plot_home_away_bars",
     "plot_single_team_home_away",
-    "plot_poisson_heatmap",
     "plot_correlation_heatmap",
     "plot_goal_distribution",
     "plot_step21_time_series",
-    "plot_standings_overview"
+    "plot_standings_overview",
+    "plot_ml_benchmark",
+    "plot_ml_confusion_matrix",
+    "plot_ml_win_probabilities"
 ]

@@ -290,44 +290,6 @@ def plot_home_away_bars(ha1, ha2, team1, team2, save_path=None):
     a_stats = ha2.get("Away", {}) if "Away" in ha2 else ha2
     return plot_single_team_home_away(h_stats, a_stats, f"{team1} (Nhà) vs {team2} (Khách)", save_path=save_path)
 
-def plot_poisson_heatmap(score_matrix, team1, team2, save_path=None):
-    """
-    Vẽ Heatmap ma trận xác suất tỷ số Poisson.
-    Đánh dấu nổi bật ô tỷ số có xác suất xuất hiện cao nhất và phân vùng rõ ràng để người xem hiểu ngay.
-    """
-    fig, ax = plt.subplots(figsize=(7.5, 6.5))
-    matrix_arr = np.array(score_matrix) * 100
-
-    sns.heatmap(matrix_arr, annot=True, fmt=".1f", cmap="YlGnBu",
-                cbar_kws={'label': 'Xác suất (%)'}, ax=ax,
-                linewidths=0.6, linecolor='white', annot_kws={"size": 9.5, "weight": "bold"})
-
-    # Tìm kịch bản tỷ số có xác suất cao nhất
-    if matrix_arr.size > 0:
-        max_idx = np.unravel_index(np.argmax(matrix_arr), matrix_arr.shape)
-        max_home_g, max_away_g = int(max_idx[0]), int(max_idx[1])
-        max_prob = matrix_arr[max_idx]
-
-        # Đóng khung đỏ nổi bật quanh ô tỷ số cao nhất
-        rect = plt.Rectangle((max_away_g, max_home_g), 1, 1, fill=False,
-                             edgecolor='#dc2626', linewidth=3, linestyle='-', zorder=10)
-        ax.add_patch(rect)
-        subtitle_text = f"Kịch bản dễ xảy ra nhất (Khung đỏ): {team1} {max_home_g} - {max_away_g} {team2} ({max_prob:.1f}%)"
-    else:
-        subtitle_text = ""
-
-    ax.set_title(f"MA TRẬN XÁC SUẤT TỶ SỐ (POISSON MODEL)\n{team1} vs {team2}\n{subtitle_text}",
-                 fontsize=11.5, weight='bold', pad=15, color='#0f172a')
-    ax.set_xlabel(f"Số bàn thắng của {team2} (Đội khách)", fontsize=10.5, weight='bold', color='#be123c')
-    ax.set_ylabel(f"Số bàn thắng của {team1} (Đội nhà)", fontsize=10.5, weight='bold', color='#0369a1')
-
-    plt.tight_layout()
-    if save_path:
-        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
-        plt.savefig(save_path, dpi=300, bbox_inches='tight')
-        plt.close()
-    return fig
-
 def plot_h2h_donut(h2h_summary, save_path=None):
     """
     Vẽ biểu đồ Donut tỷ lệ đối đầu Thắng - Hòa - Thua.
@@ -583,5 +545,142 @@ def plot_standings_overview(standings_df, season_name="", save_path=None):
     if save_path:
         os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
         plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        plt.close()
+    return fig
+
+
+def plot_ml_benchmark(results_df, save_path=None):
+    """
+    Vẽ biểu đồ đôi so sánh đa chiều giữa 5 mô hình ML/DL:
+    - Trái: Độ chính xác (Accuracy %) & F1-Macro (x100)
+    - Phải: Log-Loss (Cột xanh lá đánh dấu mô hình tối ưu nhất)
+    """
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.5, 5.5))
+
+    models_names = results_df["Model"]
+    x_pos = np.arange(len(models_names))
+    width = 0.35
+
+    ax1.bar(
+        x_pos - width / 2,
+        results_df["Accuracy"] * 100,
+        width,
+        label="Độ chính xác - Accuracy (%)",
+        color="#0284c7",
+        zorder=3,
+    )
+    ax1.bar(
+        x_pos + width / 2,
+        results_df["F1_Macro"] * 100,
+        width,
+        label="F1-Macro (x100)",
+        color="#10b981",
+        zorder=3,
+    )
+    ax1.set_title("SO SÁNH ĐỘ CHÍNH XÁC (ACCURACY) & F1-MACRO", fontsize=11.5, fontweight="bold", pad=10)
+    ax1.set_xticks(x_pos)
+    ax1.set_xticklabels(models_names, rotation=16, ha="right", fontsize=9.5, weight="bold")
+    ax1.set_ylabel("Tỷ lệ (%)", fontsize=10, weight="bold")
+    max_metric = max(results_df["Accuracy"].max() * 100, results_df["F1_Macro"].max() * 100, 55)
+    ax1.set_ylim(0, min(100, max_metric + 14))
+    ax1.grid(axis="y", linestyle="--", alpha=0.6, zorder=0)
+    ax1.legend(loc="upper left", frameon=True)
+
+    for i, v in enumerate(results_df["Accuracy"]):
+        ax1.text(i - width / 2, v * 100 + 0.8, f"{v * 100:.1f}%", ha="center", fontsize=9, fontweight="bold", color="#0369a1")
+    for i, v in enumerate(results_df["F1_Macro"]):
+        ax1.text(i + width / 2, v * 100 + 0.8, f"{v * 100:.1f}%", ha="center", fontsize=9, fontweight="bold", color="#047857")
+
+    min_loss = results_df["Log_Loss"].min()
+    max_loss = results_df["Log_Loss"].max()
+    colors = ["#16a34a" if v == min_loss else "#0ea5e9" for v in results_df["Log_Loss"]]
+    bars = ax2.bar(x_pos, results_df["Log_Loss"], color=colors, width=0.52, zorder=3)
+    ax2.set_title("SO SÁNH LOG-LOSS (CÀNG THẤP CÀNG TỐI ƯU)", fontsize=11.5, fontweight="bold", pad=10)
+    ax2.set_xticks(x_pos)
+    ax2.set_xticklabels(models_names, rotation=16, ha="right", fontsize=9.5, weight="bold")
+    ax2.set_ylabel("Log-Loss", fontsize=10, weight="bold")
+    ax2.set_ylim(min_loss * 0.94, max_loss * 1.06)
+    ax2.grid(axis="y", linestyle="--", alpha=0.6, zorder=0)
+
+    for bar in bars:
+        yval = bar.get_height()
+        ax2.text(bar.get_x() + bar.get_width() / 2.0, yval + (max_loss - min_loss + 0.05) * 0.04,
+                 f"{yval:.4f}", ha="center", fontsize=9, fontweight="bold", color="#0f172a")
+
+    plt.tight_layout()
+    if save_path:
+        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        plt.savefig(save_path, dpi=250, bbox_inches="tight")
+        plt.close()
+    return fig
+
+
+def plot_ml_confusion_matrix(cm, model_name, save_path=None):
+    """Vẽ Ma trận nhầm lẫn (Confusion Matrix) 3 lớp H / D / A."""
+    class_names = ["Chủ nhà (H)", "Hòa (D)", "Khách (A)"]
+    fig, ax = plt.subplots(figsize=(5.5, 4.4))
+    sns.heatmap(
+        np.array(cm),
+        annot=True,
+        fmt="d",
+        cmap="Blues",
+        xticklabels=class_names,
+        yticklabels=class_names,
+        linewidths=0.8,
+        linecolor="white",
+        annot_kws={"size": 11, "weight": "bold"},
+        ax=ax,
+    )
+    ax.set_title(f"MA TRẬN NHẦM LẪN - {model_name.upper()}", fontsize=11, fontweight="bold", pad=10)
+    ax.set_ylabel("Thực tế (Actual)", fontsize=10, weight="bold")
+    ax.set_xlabel("Dự đoán (Predicted)", fontsize=10, weight="bold")
+    plt.tight_layout()
+    if save_path:
+        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        plt.savefig(save_path, dpi=250, bbox_inches="tight")
+        plt.close()
+    return fig
+
+
+def plot_ml_win_probabilities(probs_dict, home_team, away_team, save_path=None):
+    """
+    Vẽ biểu đồ thanh ngang xếp chồng (100% Stacked Horizontal Bar)
+    so sánh xác suất dự đoán đội thắng (1X2) giữa 5 mô hình ML & Deep Learning.
+    """
+    labels = list(probs_dict.keys())
+    h_vals = [probs_dict[k]["Home"] for k in labels]
+    d_vals = [probs_dict[k]["Draw"] for k in labels]
+    a_vals = [probs_dict[k]["Away"] for k in labels]
+
+    y = np.arange(len(labels))
+    fig, ax = plt.subplots(figsize=(10.5, max(4.2, len(labels) * 0.68)))
+
+    ax.barh(y, h_vals, color="#0284c7", height=0.58, label=f"{home_team} thắng (H)", zorder=3)
+    ax.barh(y, d_vals, left=h_vals, color="#94a3b8", height=0.58, label="Hòa (D)", zorder=3)
+    left_a = [h + d for h, d in zip(h_vals, d_vals)]
+    ax.barh(y, a_vals, left=left_a, color="#e11d48", height=0.58, label=f"{away_team} thắng (A)", zorder=3)
+
+    for i in range(len(labels)):
+        if h_vals[i] >= 8:
+            ax.text(h_vals[i] / 2, y[i], f"{h_vals[i]:.1f}%", va="center", ha="center", color="white", fontsize=9, weight="bold")
+        if d_vals[i] >= 8:
+            ax.text(h_vals[i] + d_vals[i] / 2, y[i], f"{d_vals[i]:.1f}%", va="center", ha="center", color="white", fontsize=9, weight="bold")
+        if a_vals[i] >= 8:
+            ax.text(left_a[i] + a_vals[i] / 2, y[i], f"{a_vals[i]:.1f}%", va="center", ha="center", color="white", fontsize=9, weight="bold")
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=9.5, weight="bold")
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("Xác suất dự đoán (%)", fontsize=10, weight="bold")
+    ax.set_title(f"SO SÁNH XÁC SUẤT DỰ ĐOÁN ĐỘI THẮNG (1X2) — 5 MÔ HÌNH ML & DL\n{home_team.upper()} vs {away_team.upper()}",
+                 fontsize=11.5, weight="bold", pad=12)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=3, frameon=True, fontsize=9)
+    ax.grid(axis="x", linestyle="--", alpha=0.4, zorder=0)
+
+    plt.tight_layout()
+    if save_path:
+        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        plt.savefig(save_path, dpi=250, bbox_inches="tight")
         plt.close()
     return fig
