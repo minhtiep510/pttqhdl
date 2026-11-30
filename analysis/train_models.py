@@ -79,16 +79,16 @@ def get_default_models():
         ),
         "Neural Network (MLP)": Pipeline(
             [
-                ("scaler", PowerTransformer()),
-                ("sel", SelectKBest(f_classif, k=20)),
+                ("scaler", StandardScaler()),
+                ("sel", SelectKBest(f_classif, k=16)),
                 (
                     "mlp",
                     MLPClassifier(
-                        hidden_layer_sizes=(48,),
+                        hidden_layer_sizes=(16,),
                         activation="tanh",
-                        alpha=4.0,
-                        learning_rate_init=0.003,
-                        max_iter=400,
+                        alpha=5.0,
+                        learning_rate_init=0.005,
+                        max_iter=150,
                         random_state=42,
                     ),
                 ),

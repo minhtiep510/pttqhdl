@@ -913,7 +913,9 @@ def run_streamlit_app():
                     {"Chỉ số đặc trưng": "Tỷ lệ sút trúng đích (Shot Accuracy)", ml_home: f"{f_raw['Home_ShotAccuracy_Roll']*100:.1f}%", ml_away: f"{f_raw['Away_ShotAccuracy_Roll']*100:.1f}%"},
                     {"Chỉ số đặc trưng": "Phạt góc / Thẻ vàng TB 5 trận", ml_home: f"{f_raw['Home_Corners_roll_5']:.1f} / {f_raw['Home_YellowCards_roll_5']:.1f}", ml_away: f"{f_raw['Away_Corners_roll_5']:.1f} / {f_raw['Away_YellowCards_roll_5']:.1f}"},
                     {"Chỉ số đặc trưng": "Lịch sử H2H 5 trận (Điểm TB / Hiệu số TB chủ nhà)", ml_home: f"{f_raw['H2H_Home_Points_Avg']:.2f} đ | {f_raw['H2H_Home_GoalDiff_Avg']:+.2f}", ml_away: "—"},
-                    {"Chỉ số đặc trưng": "Xác suất ngụ ý thị trường (Odds_Prob H / D / A)", ml_home: f"{f_raw['Odds_Prob_H']*100:.1f}% (Hòa {f_raw['Odds_Prob_D']*100:.1f}%)", ml_away: f"{f_raw['Odds_Prob_A']*100:.1f}%"},
+                    {"Chỉ số đặc trưng": "Hiệu số bàn thắng mùa giải (Diff_GD_Season)", ml_home: f"{f_raw['Home_GD_Season']:+.0f} (Lệch: {f_raw['Diff_GD_Season']:+.0f})", ml_away: f"{f_raw['Away_GD_Season']:+.0f}"},
+                    {"Chỉ số đặc trưng": "Tỷ lệ thắng mùa giải (Diff_WinRate_Season)", ml_home: f"{f_raw['Home_WinRate_Season']*100:.1f}% (Lệch: {f_raw['Diff_WinRate_Season']*100:+.1f}%)", ml_away: f"{f_raw['Away_WinRate_Season']*100:.1f}%"},
+                    {"Chỉ số đặc trưng": "Điểm TB/trận mùa giải (Diff_PPG_Season)", ml_home: f"{f_raw['Home_PPG_Season']:.2f} (Lệch: {f_raw['Diff_PPG_Season']:+.2f})", ml_away: f"{f_raw['Away_PPG_Season']:.2f}"},
                 ])
                 st.dataframe(feat_cmp_df, use_container_width=True, hide_index=True)
 
@@ -946,8 +948,8 @@ def run_streamlit_app():
                     hide_index=True
                 )
                 st.caption(
-                    f"Dữ liệu huấn luyện sử dụng **{ml_meta['n_features']} biến đặc trưng** trước giờ bóng lăn "
-                    f"(Rolling {ml_meta['window']} trận + phong độ sân bãi + H2H + chênh lệch + xác suất ngụ ý thị trường B365)."
+                    f"Dữ liệu huấn luyện sử dụng **{ml_meta['n_features']} biến đặc trưng thuần chuyên môn** trước giờ bóng lăn "
+                    f"(Rolling {ml_meta['window']} trận + phong độ sân bãi + H2H + chênh lệch + 3 biến mùa giải Diff_GD / Diff_WinRate / Diff_PPG)."
                 )
                 if st.button("Huấn luyện lại toàn bộ 5 mô hình (Retrain)", type="primary"):
                     with st.spinner("Đang huấn luyện lại 5 mô hình trên toàn bộ dữ liệu 10 mùa..."):

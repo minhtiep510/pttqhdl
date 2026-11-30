@@ -1,11 +1,11 @@
 """
 Module analysis/ml_features.py:
-Pipeline trích xuất 40 biến đặc trưng trước giờ bóng lăn (No Data Leakage):
+Pipeline trích xuất 40 biến đặc trưng thuần chuyên môn trước giờ bóng lăn (No Data Leakage):
 1. Rolling stats 5 trận gần nhất (Điểm, Bàn thắng, Bàn thua, Sút, Sút trúng đích, Phạt góc, Phạm lỗi, Thẻ vàng, Thẻ đỏ)
 2. Phong độ riêng sân nhà / sân khách (Venue rolling 5 trận)
 3. Lịch sử đối đầu trực tiếp (Head-to-Head 5 trận gần nhất)
 4. 11 biến chênh lệch & độ chính xác dứt điểm (Differentials & Shot Accuracy)
-5. 3 biến xác suất ngụ ý thị trường (Odds_Prob_H, Odds_Prob_D, Odds_Prob_A từ B365)
+5. 3 biến chênh lệch phong độ mùa giải (Diff_GD_Season, Diff_WinRate_Season, Diff_PPG_Season)
 6. Chuẩn hóa nhãn Target: H -> 0, D -> 1, A -> 2
 """
 
@@ -186,18 +186,68 @@ def compute_h2h_features(df: pd.DataFrame, h2h_window: int = 5) -> pd.DataFrame:
     return df
 
 
+def compute_season_features(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Tính toán 3 đặc trưng chênh lệch phong độ tích lũy trong mùa giải hiện tại
+    (tính nghiêm ngặt TRƯỚC giờ bóng lăn của từng trận - No Data Leakage):
+    1. Diff_GD_Season: Chênh lệch hiệu số bàn thắng của hai đội trong mùa giải.
+    2. Diff_WinRate_Season: Chênh lệch tỷ lệ thắng của hai đội trong mùa giải.
+    3. Diff_PPG_Season: Chênh lệch điểm trung bình mỗi trận của hai đội trong mùa giải.
+    """
+    df = df.copy()
+    # season_stats[(season, team)] = [played, wins, points, gd]
+    season_stats = {}
+
+    diff_gd_list = []
+    diff_wr_list = []
+    diff_ppg_list = []
+
+    for _, row in df.iterrows():
+        season = row.get("Season", "All")
+        h = row["HomeTeam"]
+        a = row["AwayTeam"]
+
+        h_p, h_w, h_pts, h_gd = season_stats.get((season, h), [0, 0, 0, 0])
+        a_p, a_w, a_pts, a_gd = season_stats.get((season, a), [0, 0, 0, 0])
+
+        h_wr = (h_w / h_p) if h_p > 0 else 0.35
+        a_wr = (a_w / a_p) if a_p > 0 else 0.35
+
+        h_ppg = (h_pts / h_p) if h_p > 0 else 1.35
+        a_ppg = (a_pts / a_p) if a_p > 0 else 1.35
+
+        diff_gd_list.append(float(h_gd - a_gd))
+        diff_wr_list.append(float(h_wr - a_wr))
+        diff_ppg_list.append(float(h_ppg - a_ppg))
+
+        # Cập nhật bảng tích lũy mùa giải SAU trận đấu
+        hg = int(row["FTHG"])
+        ag = int(row["FTAG"])
+        ftr = row["FTR"]
+
+        h_new_pts = 3 if ftr == "H" else (1 if ftr == "D" else 0)
+        a_new_pts = 3 if ftr == "A" else (1 if ftr == "D" else 0)
+
+        season_stats[(season, h)] = [h_p + 1, h_w + (1 if ftr == "H" else 0), h_pts + h_new_pts, h_gd + (hg - ag)]
+        season_stats[(season, a)] = [a_p + 1, a_w + (1 if ftr == "A" else 0), a_pts + a_new_pts, a_gd + (ag - hg)]
+
+    df["Diff_GD_Season"] = diff_gd_list
+    df["Diff_WinRate_Season"] = diff_wr_list
+    df["Diff_PPG_Season"] = diff_ppg_list
+    return df
+
+
 def build_feature_dataset(df: pd.DataFrame, window: int = 5) -> tuple[pd.DataFrame, list[str]]:
-    """
-    Tổng hợp pipeline trích xuất 40 đặc trưng:
-    1. Rolling stats 5 trận gần nhất
-    2. Phong độ sân nhà / sân khách
-    3. Head-to-Head
-    4. Các biến chênh lệch (Differentials) & Tỷ lệ sút trúng đích
-    5. Xác suất ngụ ý từ tỷ lệ cược B365 (Implied Probability)
-    6. Chuẩn hóa nhãn Target: H -> 0, D -> 1, A -> 2
-    """
+    # Tổng hợp pipeline trích xuất 40 đặc trưng thuần chuyên môn (không dùng odds nhà cái):
+    # 1. Rolling stats 5 trận gần nhất
+    # 2. Phong độ sân nhà / sân khách
+    # 3. Head-to-Head
+    # 4. Các biến chênh lệch (Differentials) & Tỷ lệ sút trúng đích
+    # 5. 3 biến chênh lệch phong độ mùa giải (Diff_GD_Season, Diff_WinRate_Season, Diff_PPG_Season)
+    # 6. Chuẩn hóa nhãn Target: H -> 0, D -> 1, A -> 2
     df_feat = compute_team_rolling_features(df, window=window)
     df_feat = compute_h2h_features(df_feat, h2h_window=window)
+    df_feat = compute_season_features(df_feat)
 
     # Các đặc trưng chênh lệch (Home - Away)
     df_feat["Diff_Points_Roll"] = df_feat[f"Home_Points_roll_{window}"] - df_feat[f"Away_Points_roll_{window}"]
@@ -216,21 +266,6 @@ def build_feature_dataset(df: pd.DataFrame, window: int = 5) -> tuple[pd.DataFra
     df_feat["Away_ShotAccuracy_Roll"] = df_feat[f"Away_ShotsTarget_roll_{window}"] / (df_feat[f"Away_Shots_roll_{window}"] + 1e-5)
     df_feat["Diff_ShotAccuracy_Roll"] = df_feat["Home_ShotAccuracy_Roll"] - df_feat["Away_ShotAccuracy_Roll"]
 
-    # Xác suất ngụ ý từ tỷ lệ cược thị trường trước trận (B365H, B365D, B365A)
-    odds_cols = ["B365H", "B365D", "B365A"]
-    has_odds = all(c in df_feat.columns for c in odds_cols)
-    if has_odds:
-        b_h = pd.to_numeric(df_feat["B365H"], errors="coerce").replace(0, np.nan)
-        b_d = pd.to_numeric(df_feat["B365D"], errors="coerce").replace(0, np.nan)
-        b_a = pd.to_numeric(df_feat["B365A"], errors="coerce").replace(0, np.nan)
-        prob_h = 1.0 / b_h
-        prob_d = 1.0 / b_d
-        prob_a = 1.0 / b_a
-        total_prob = prob_h + prob_d + prob_a
-        df_feat["Odds_Prob_H"] = prob_h / total_prob
-        df_feat["Odds_Prob_D"] = prob_d / total_prob
-        df_feat["Odds_Prob_A"] = prob_a / total_prob
-
     feature_cols = [
         f"Home_Points_roll_{window}", f"Away_Points_roll_{window}",
         f"Home_GF_roll_{window}", f"Away_GF_roll_{window}",
@@ -248,9 +283,8 @@ def build_feature_dataset(df: pd.DataFrame, window: int = 5) -> tuple[pd.DataFra
         "Diff_Points_Roll", "Diff_GF_Roll", "Diff_GA_Roll", "Diff_GoalDiff_Roll",
         "Diff_Shots_Roll", "Diff_ShotsTarget_Roll", "Diff_Corners_Roll", "Diff_Venue_Points_Roll",
         "Home_ShotAccuracy_Roll", "Away_ShotAccuracy_Roll", "Diff_ShotAccuracy_Roll",
+        "Diff_GD_Season", "Diff_WinRate_Season", "Diff_PPG_Season",
     ]
-    if has_odds:
-        feature_cols.extend(["Odds_Prob_H", "Odds_Prob_D", "Odds_Prob_A"])
 
     df_feat["Target"] = df_feat["FTR"].map(TARGET_MAP)
     df_feat[feature_cols] = df_feat[feature_cols].fillna(df_feat[feature_cols].median())
@@ -367,16 +401,39 @@ def build_single_match_features(
     row["Away_ShotAccuracy_Roll"] = row[f"Away_ShotsTarget_roll_{window}"] / (row[f"Away_Shots_roll_{window}"] + 1e-5)
     row["Diff_ShotAccuracy_Roll"] = row["Home_ShotAccuracy_Roll"] - row["Away_ShotAccuracy_Roll"]
 
-    # Ước lượng tự động xác suất ngụ ý thị trường từ lịch sử gần nhất của 2 đội (có ưu thế sân nhà)
-    h_mkt = _m(h_venue if len(h_venue) > 0 else h_rec, "ImpliedWin", 0.44)
-    a_mkt = _m(a_venue if len(a_venue) > 0 else a_rec, "ImpliedWin", 0.32)
-    h_mkt = max(0.08, min(0.85, h_mkt))
-    a_mkt = max(0.08, min(0.85, a_mkt))
-    draw_p = max(0.16, 0.28 - abs(h_mkt - a_mkt) * 0.22)
-    rem = 1.0 - draw_p
-    row["Odds_Prob_H"] = rem * (h_mkt / (h_mkt + a_mkt))
-    row["Odds_Prob_D"] = draw_p
-    row["Odds_Prob_A"] = rem * (a_mkt / (h_mkt + a_mkt))
+    # Tính 3 đặc trưng mùa giải hiện tại cho 2 đội (cùng công thức với compute_season_features)
+    def _team_season_stats(team: str):
+        if "Season" in data.columns:
+            team_seasons = data[(data["HomeTeam"] == team) | (data["AwayTeam"] == team)]["Season"]
+            target_season = team_seasons.iloc[-1] if len(team_seasons) > 0 else data["Season"].iloc[-1]
+            sub_s = data[data["Season"] == target_season]
+        else:
+            sub_s = data
+
+        hm = sub_s[sub_s["HomeTeam"] == team]
+        am = sub_s[sub_s["AwayTeam"] == team]
+        p = len(hm) + len(am)
+        if p == 0:
+            return 0.0, 0.35, 1.35
+        w = int((hm["FTR"] == "H").sum() + (am["FTR"] == "A").sum())
+        d = int((hm["FTR"] == "D").sum() + (am["FTR"] == "D").sum())
+        pts = w * 3 + d
+        gd = int((hm["FTHG"] - hm["FTAG"]).sum() + (am["FTAG"] - am["FTHG"]).sum())
+        return float(gd), float(w / p), float(pts / p)
+
+    h_gd_s, h_wr_s, h_ppg_s = _team_season_stats(home_team)
+    a_gd_s, a_wr_s, a_ppg_s = _team_season_stats(away_team)
+
+    row["Home_GD_Season"] = h_gd_s
+    row["Away_GD_Season"] = a_gd_s
+    row["Home_WinRate_Season"] = h_wr_s
+    row["Away_WinRate_Season"] = a_wr_s
+    row["Home_PPG_Season"] = h_ppg_s
+    row["Away_PPG_Season"] = a_ppg_s
+
+    row["Diff_GD_Season"] = h_gd_s - a_gd_s
+    row["Diff_WinRate_Season"] = h_wr_s - a_wr_s
+    row["Diff_PPG_Season"] = h_ppg_s - a_ppg_s
 
     X_live = pd.DataFrame([[row.get(c, 0.0) for c in feature_cols]], columns=feature_cols)
     return X_live, row

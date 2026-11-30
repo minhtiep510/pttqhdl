@@ -1,6 +1,6 @@
 Model,Accuracy,F1_Macro,Log_Loss
-Logistic Regression,0.5142,0.4036,1.0129
-Random Forest,0.5099,0.3831,1.0085
-Support Vector Machine (SVM),0.5085,0.3831,1.0193
-XGBoost,0.5071,0.3788,1.0038
-Neural Network (MLP),0.5156,0.3865,1.0027
+Logistic Regression,0.4929,0.3664,1.0266
+Random Forest,0.5085,0.379,1.0277
+Support Vector Machine (SVM),0.4958,0.3679,1.0362
+XGBoost,0.5071,0.3794,1.0272
+Neural Network (MLP),0.5113,0.3822,1.0243

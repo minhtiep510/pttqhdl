@@ -36,7 +36,7 @@
     "Home_ShotAccuracy_Roll",
     "Away_ShotAccuracy_Roll",
     "Diff_ShotAccuracy_Roll",
-    "Odds_Prob_H",
-    "Odds_Prob_D",
-    "Odds_Prob_A"
+    "Diff_GD_Season",
+    "Diff_WinRate_Season",
+    "Diff_PPG_Season"
 ]
