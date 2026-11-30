@@ -47,6 +47,7 @@ from visualization.charts import (
     plot_single_team_momentum,
     plot_h2h_donut,
     plot_home_away_bars,
+    plot_single_team_home_away,
     plot_poisson_heatmap,
     plot_correlation_heatmap,
     plot_goal_distribution
@@ -266,7 +267,7 @@ def run_streamlit_app():
             team_metrics = calculate_single_team_metrics(df_filtered, selected_team)
             fig_team_radar = plot_single_team_radar(team_metrics, selected_team)
             st.pyplot(fig_team_radar)
-            st.caption(" Đường đứt đoạn màu xám là mức chuẩn trung bình (50 điểm) của toàn giải.")
+            st.caption("💡 **Cách đọc biểu đồ:** Vòng tròn đứt đoạn đỏ là mức chuẩn 50 điểm (trung bình giải). Trục vươn ra xa trên 50 là điểm mạnh vượt trội, co vào trong dưới 50 là điểm hạn chế.")
 
         with c_ha:
             st.subheader("2. Hiệu Suất Sân Nhà vs Sân Khách")
@@ -292,19 +293,9 @@ def run_streamlit_app():
                 """, unsafe_allow_html=True)
 
             # Vẽ bar chart sân nhà vs sân khách của riêng đội
-            fig_ha_single, ax_ha = plt.subplots(figsize=(6, 4.2))
-            labels_ha = ['Tỷ lệ Thắng (%)', 'Bàn thắng TB', 'Bàn thua TB', 'Điểm TB']
-            v_h = [h_stat.get('WinRate', 0), h_stat.get('GF_Avg', 0), h_stat.get('GA_Avg', 0), h_stat.get('Pts_Avg', 0)]
-            v_a = [a_stat.get('WinRate', 0), a_stat.get('GF_Avg', 0), a_stat.get('GA_Avg', 0), a_stat.get('Pts_Avg', 0)]
-            x_idx = np.arange(len(labels_ha))
-            ax_ha.bar(x_idx - 0.18, v_h, 0.35, label='Sân nhà', color='#0284c7')
-            ax_ha.bar(x_idx + 0.18, v_a, 0.35, label='Sân khách', color='#e11d48')
-            ax_ha.set_xticks(x_idx)
-            ax_ha.set_xticklabels(labels_ha, fontsize=9, weight='bold')
-            ax_ha.legend()
-            ax_ha.set_title("Đối chiếu Sân nhà vs Sân khách", fontsize=11, weight='bold')
-            plt.tight_layout()
+            fig_ha_single = plot_single_team_home_away(h_stat, a_stat, selected_team)
             st.pyplot(fig_ha_single)
+            st.caption("💡 **Ghi chú trực quan:** Cột tỷ lệ thắng (%) và các chỉ số trung bình (bàn thắng, điểm số) được phân tách thành 2 thang đo chuẩn hóa giúp đối chiếu rõ ràng ưu thế sân nhà.")
 
         # Bảng Lịch sử thi đấu chi tiết
         st.subheader("3. Chi Tiết Toàn Bộ Trận Đấu Trong Mùa Giải")
@@ -395,11 +386,13 @@ def run_streamlit_app():
             m2 = calculate_single_team_metrics(df_filtered, away_team)
             fig_radar_cmp = plot_radar_metrics(m1, m2, home_team, away_team)
             st.pyplot(fig_radar_cmp)
+            st.caption("💡 **Cách đọc biểu đồ:** Vòng tròn đứt đoạn 50đ là chuẩn trung bình giải. Chỉ số ghi rõ điểm cụ thể của từng đội để đối chiếu trực tiếp ai vượt trội hơn.")
 
         with col_right:
             st.subheader("2. Ma Trận Xác Suất Tỷ Số (Poisson Model)")
             fig_poisson = plot_poisson_heatmap(pred.get("ScoreMatrix", []), home_team, away_team)
             st.pyplot(fig_poisson)
+            st.caption("💡 **Cách đọc ma trận:** Ô tỷ số đóng khung viền đỏ nổi bật có xác suất xuất hiện cao nhất theo mô hình phân phối Poisson.")
 
             st.write("**Top 5 kịch bản tỷ số có xác suất xuất hiện cao nhất:**")
             top_df = pd.DataFrame(pred.get("TopScores", []))
@@ -444,6 +437,7 @@ def run_streamlit_app():
         st.subheader("1. Phân Phối Bàn Thắng & Tỷ Lệ Ưu Thế Sân Nhà")
         fig_goal_dist = plot_goal_distribution(desc)
         st.pyplot(fig_goal_dist)
+        st.caption("💡 **Ý nghĩa phân tích:** Ngoại hạng Anh có trung bình ~2.7 bàn/trận. Kịch bản 2 hoặc 3 bàn thắng chiếm đa số (~50% trận đấu), và đội chủ nhà nắm ưu thế lớn với tỷ lệ thắng áp đảo ~45%.")
 
         st.markdown("---")
         st.subheader("2. Ma Trận Tương Quan Kỹ Thuật (Correlation Matrix)")
@@ -451,6 +445,7 @@ def run_streamlit_app():
         corr_res = get_correlation_analysis(df_filtered)
         fig_corr = plot_correlation_heatmap(corr_res["CorrelationMatrix"])
         st.pyplot(fig_corr)
+        st.caption("💡 **Cách đọc ma trận:** Các ô màu đỏ biểu thị tương quan thuận mạnh với chiến thắng. Trong đó, sút trúng đích (HST) và số bàn thắng (FTHG) là hai nhân tố quyết định chiến thắng lớn nhất.")
 
         st.markdown("**Nhận định rút trích từ phân tích tương quan:**")
         for ins in corr_res["Insights"]:

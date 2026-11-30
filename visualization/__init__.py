@@ -10,6 +10,7 @@ from .charts import (
     plot_single_team_momentum,
     plot_h2h_donut,
     plot_home_away_bars,
+    plot_single_team_home_away,
     plot_poisson_heatmap,
     plot_correlation_heatmap,
     plot_goal_distribution
@@ -22,6 +23,7 @@ __all__ = [
     "plot_single_team_momentum",
     "plot_h2h_donut",
     "plot_home_away_bars",
+    "plot_single_team_home_away",
     "plot_poisson_heatmap",
     "plot_correlation_heatmap",
     "plot_goal_distribution"

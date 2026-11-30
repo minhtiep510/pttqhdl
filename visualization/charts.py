@@ -6,19 +6,47 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import numpy as np
 import pandas as pd
+from matplotlib.lines import Line2D
 
 plt.style.use("seaborn-v0_8-whitegrid" if "seaborn-v0_8-whitegrid" in plt.style.available else "default")
-plt.rcParams['font.sans-serif'] = ['DejaVu Sans', 'Arial', 'sans-serif']
+plt.rcParams['font.sans-serif'] = ['Segoe UI', 'Arial', 'DejaVu Sans', 'sans-serif']
 
 def plot_correlation_heatmap(corr_matrix, save_path=None):
     """
     Vẽ ma trận tương quan giữa các chỉ số kỹ thuật và kết quả chiến thắng.
+    Hiển thị tên biến bằng tiếng Việt rõ ràng, kèm hướng dẫn đọc trực quan.
     """
-    fig, ax = plt.subplots(figsize=(10, 8))
-    sns.heatmap(corr_matrix, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1,
-                linewidths=0.5, linecolor='white', ax=ax, cbar_kws={'label': 'Hệ số tương quan Pearson'})
-    ax.set_title("MA TRẬN TƯƠNG QUAN (CORRELATION MATRIX)\nGIỮA CÁC CHỈ SỐ KỸ THUẬT VÀ KẾT QUẢ TRẬN ĐẤU",
-                 fontsize=13, weight='bold', pad=15)
+    col_names_map = {
+        "FTHG": "Bàn thắng nhà (FTHG)",
+        "FTAG": "Bàn thắng khách (FTAG)",
+        "HS": "Cú sút nhà (HS)",
+        "AS": "Cú sút khách (AS)",
+        "HST": "Sút trúng đích nhà (HST)",
+        "AST": "Sút trúng đích khách (AST)",
+        "HC": "Phạt góc nhà (HC)",
+        "AC": "Phạt góc khách (AC)",
+        "HY": "Thẻ vàng nhà (HY)",
+        "AY": "Thẻ vàng khách (AY)",
+        "GoalDifference": "Hiệu số bàn thắng",
+        "TotalGoals": "Tổng bàn thắng",
+        "HomeWin": "Chủ nhà thắng",
+        "AwayWin": "Đội khách thắng"
+    }
+
+    display_df = corr_matrix.rename(index=col_names_map, columns=col_names_map)
+
+    fig, ax = plt.subplots(figsize=(11, 8.5))
+    sns.heatmap(display_df, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1,
+                linewidths=0.8, linecolor='white', ax=ax,
+                cbar_kws={'label': 'Hệ số tương quan Pearson (-1 đến +1)'},
+                annot_kws={"size": 9.5, "weight": "bold"})
+
+    ax.set_title("MA TRẬN TƯƠNG QUAN CHỈ SỐ KỸ THUẬT VÀ KẾT QUẢ TRẬN ĐẤU\n"
+                 "(Đỏ: Tương quan thuận | Trắng: Không tương quan | Xanh: Tương quan nghịch)",
+                 fontsize=12, weight='bold', pad=15)
+    ax.set_xticklabels(ax.get_xticklabels(), rotation=35, ha='right', fontsize=9.5, weight='bold')
+    ax.set_yticklabels(ax.get_yticklabels(), rotation=0, fontsize=9.5, weight='bold')
+
     plt.tight_layout()
     if save_path:
         os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
@@ -28,38 +56,114 @@ def plot_correlation_heatmap(corr_matrix, save_path=None):
 
 def plot_goal_distribution(desc_stats, save_path=None):
     """
-    Vẽ biểu đồ khảo sát phân phối bàn thắng và tỷ lệ kết quả (Home Win ~45%, Draw ~25%, Away Win ~30%).
+    Vẽ biểu đồ khảo sát phân phối bàn thắng và tỷ lệ kết quả.
+    Hiển thị rõ số lượng trận đấu cụ thể và tỷ lệ phần trăm trên từng thành phần.
     """
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5))
+
+    tot_m = desc_stats.get("TotalMatches", 0)
+    hw = desc_stats.get('HomeWinRate', 45.0)
+    dr = desc_stats.get('DrawRate', 25.0)
+    aw = desc_stats.get('AwayWinRate', 30.0)
+
+    h_cnt = int(round(tot_m * hw / 100)) if tot_m else 0
+    d_cnt = int(round(tot_m * dr / 100)) if tot_m else 0
+    a_cnt = max(0, tot_m - h_cnt - d_cnt) if tot_m else 0
 
     labels = [
-        f"Chủ nhà thắng\n({desc_stats.get('HomeWinRate', 45.0)}%)",
-        f"Hòa\n({desc_stats.get('DrawRate', 25.0)}%)",
-        f"Khách thắng\n({desc_stats.get('AwayWinRate', 30.0)}%)"
+        f"Chủ nhà thắng\n{h_cnt} trận ({hw:.1f}%)",
+        f"Hòa\n{d_cnt} trận ({dr:.1f}%)",
+        f"Khách thắng\n{a_cnt} trận ({aw:.1f}%)"
     ]
-    sizes = [desc_stats.get('HomeWinRate', 45.0), desc_stats.get('DrawRate', 25.0), desc_stats.get('AwayWinRate', 30.0)]
+    sizes = [hw, dr, aw]
     colors = ['#0284c7', '#94a3b8', '#e11d48']
 
     wedges, texts, autotexts = axes[0].pie(
         sizes, labels=labels, autopct='%1.1f%%', startangle=140, colors=colors,
-        wedgeprops=dict(width=0.45, edgecolor='white', linewidth=2)
+        wedgeprops=dict(width=0.45, edgecolor='white', linewidth=2.5),
+        pctdistance=0.75
     )
     for at in autotexts:
         at.set_color('white')
         at.set_weight('bold')
-    axes[0].set_title("TỶ LỆ KẾT QUẢ TRẬN ĐẤU\n(Ưu thế sân nhà ~45%)", weight='bold', fontsize=12)
+        at.set_fontsize(10)
+    for t in texts:
+        t.set_fontsize(9.5)
+        t.set_weight('bold')
+
+    axes[0].text(0, 0, f"TỔNG CỘNG\n{tot_m:,}\ntrận đấu", ha='center', va='center',
+                 fontsize=11, weight='bold', color='#1e293b')
+    axes[0].set_title("TỶ LỆ KẾT QUẢ CHUNG CUỘC\n(Ưu thế sân nhà vượt trội với ~45% trận thắng)", weight='bold', fontsize=12, pad=12)
 
     dist = desc_stats.get("GoalsDistribution", {})
     if dist:
         goals = list(dist.keys())[:7]
         counts = [dist[k] for k in goals]
-        bars = axes[1].bar(goals, counts, color='#3b82f6', edgecolor='#1d4ed8', width=0.6)
-        axes[1].axvline(desc_stats.get("AvgGoalsPerMatch", 2.72), color='#ef4444', linestyle='--', linewidth=2,
-                        label=f"TB: {desc_stats.get('AvgGoalsPerMatch', 2.72)} bàn/trận")
-        axes[1].set_title(f"PHÂN PHỐI SỐ BÀN THẮNG MỖI TRẬN\n(Trung bình: ~{desc_stats.get('AvgGoalsPerMatch', 2.72)} bàn/trận)", weight='bold', fontsize=12)
-        axes[1].set_xlabel("Tổng số bàn thắng trong trận")
-        axes[1].set_ylabel("Số lượng trận đấu")
-        axes[1].legend()
+        tot_dist = sum(counts) if sum(counts) > 0 else 1
+        max_idx = int(np.argmax(counts))
+
+        bar_colors = ['#f59e0b' if i == max_idx else '#0284c7' for i in range(len(goals))]
+        bars = axes[1].bar(goals, counts, color=bar_colors, edgecolor='#0369a1', width=0.6, zorder=3)
+
+        for i, (bar, c) in enumerate(zip(bars, counts)):
+            pct = (c / tot_dist) * 100
+            h = bar.get_height()
+            label_text = f"{c}\n({pct:.1f}%)"
+            axes[1].text(bar.get_x() + bar.get_width() / 2, h + (max(counts) * 0.02), label_text,
+                         ha='center', va='bottom', fontsize=8.5, weight='bold', color='#0f172a')
+
+        avg_g = desc_stats.get("AvgGoalsPerMatch", 2.72)
+        axes[1].axvline(avg_g, color='#ef4444', linestyle='--', linewidth=2.2, zorder=4,
+                        label=f"Bàn thắng TB: {avg_g:.2f} bàn/trận")
+
+        axes[1].set_title(f"PHÂN PHỐI SỐ BÀN THẮNG MỖI TRẬN\n(Cột vàng: Kịch bản phổ biến nhất)", weight='bold', fontsize=12, pad=12)
+        axes[1].set_xlabel("Tổng số bàn thắng được ghi trong 90 phút", fontsize=10, weight='bold')
+        axes[1].set_ylabel("Số lượng trận đấu ghi nhận", fontsize=10, weight='bold')
+        axes[1].set_ylim(0, max(counts) * 1.25)
+        axes[1].legend(loc='upper right', frameon=True)
+        axes[1].grid(axis='y', linestyle='--', alpha=0.6, zorder=0)
+
+    plt.tight_layout()
+    if save_path:
+        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        plt.close()
+    return fig
+
+def plot_single_team_radar(metrics, team_name, save_path=None):
+    """
+    Vẽ Radar Chart chỉ số năng lực của riêng 1 đội bóng.
+    Hiển thị rõ điểm số từng tiêu chí trên các trục để người xem hiểu ngay thế mạnh/điểm yếu.
+    """
+    categories = ['Tấn công', 'Phòng ngự', 'Chính xác sút', 'Tạo cơ hội', 'Phạt góc', 'Kỷ luật']
+    keys = ['Attack', 'Defense', 'Accuracy', 'ChanceCreation', 'CornerThreat', 'Discipline']
+
+    raw_vals = [round(metrics.get(k, 50), 1) for k in keys]
+    vals = raw_vals + [raw_vals[0]]
+    angles = np.linspace(0, 2 * np.pi, len(categories), endpoint=False).tolist()
+    angles += angles[:1]
+
+    annotated_labels = [f"{cat}\n({int(score)}đ)" for cat, score in zip(categories, raw_vals)]
+
+    fig, ax = plt.subplots(figsize=(7.5, 7.5), subplot_kw=dict(polar=True))
+    ax.set_theta_offset(np.pi / 2)
+    ax.set_theta_direction(-1)
+
+    plt.xticks(angles[:-1], annotated_labels, color='#0f172a', size=10.5, weight='bold')
+    plt.yticks([20, 40, 60, 80, 100], ["20", "40", "60", "80", "100"], color="#94a3b8", size=8.5)
+    plt.ylim(0, 105)
+
+    bench = [50] * len(categories)
+    bench += bench[:1]
+    ax.plot(angles, bench, linewidth=1.5, linestyle='--', color='#dc2626', label='Chuẩn TB giải (50đ)')
+
+    ax.plot(angles, vals, linewidth=2.5, linestyle='solid', color='#0284c7', label=f"{team_name}")
+    ax.fill(angles, vals, color='#0284c7', alpha=0.35)
+    ax.scatter(angles[:-1], raw_vals, color='#0369a1', s=50, zorder=5)
+
+    plt.title(f"HỒ SƠ NĂNG LỰC CHIẾN THUẬT: {team_name.upper()}\n(Vòng đứt đoạn đỏ 50đ là mốc trung bình toàn giải)",
+              size=12.5, weight='bold', pad=22)
+    plt.legend(loc='upper right', bbox_to_anchor=(1.22, 1.12), frameon=True)
 
     plt.tight_layout()
     if save_path:
@@ -71,98 +175,47 @@ def plot_goal_distribution(desc_stats, save_path=None):
 def plot_radar_metrics(metrics1, metrics2, team1, team2, save_path=None):
     """
     Vẽ Radar Chart so sánh tương quan sức mạnh giữa 2 đội bóng.
+    Ghi chú điểm số đối đầu trên từng chỉ số giúp người đọc nhìn vào biết ngay ai vượt trội.
     """
     categories = ['Tấn công', 'Phòng ngự', 'Chính xác sút', 'Tạo cơ hội', 'Phạt góc', 'Kỷ luật']
     keys = ['Attack', 'Defense', 'Accuracy', 'ChanceCreation', 'CornerThreat', 'Discipline']
 
-    vals1 = [metrics1.get(k, 50) for k in keys]
-    vals2 = [metrics2.get(k, 50) for k in keys]
+    v1 = [round(metrics1.get(k, 50), 1) for k in keys]
+    v2 = [round(metrics2.get(k, 50), 1) for k in keys]
 
-    vals1 += vals1[:1]
-    vals2 += vals2[:1]
+    vals1 = v1 + [v1[0]]
+    vals2 = v2 + [v2[0]]
     angles = np.linspace(0, 2 * np.pi, len(categories), endpoint=False).tolist()
     angles += angles[:1]
 
-    fig, ax = plt.subplots(figsize=(8, 8), subplot_kw=dict(polar=True))
+    t1_short = team1[:8]
+    t2_short = team2[:8]
+    annotated_labels = [f"{cat}\n{t1_short}: {int(s1)} | {t2_short}: {int(s2)}"
+                        for cat, s1, s2 in zip(categories, v1, v2)]
+
+    fig, ax = plt.subplots(figsize=(8.5, 8.5), subplot_kw=dict(polar=True))
     ax.set_theta_offset(np.pi / 2)
     ax.set_theta_direction(-1)
 
-    plt.xticks(angles[:-1], categories, color='#1e293b', size=11, weight='bold')
-    plt.yticks([20, 40, 60, 80, 100], ["20", "40", "60", "80", "100"], color="#64748b", size=9)
-    plt.ylim(0, 105)
-
-    ax.plot(angles, vals1, linewidth=2.5, linestyle='solid', label=f"{team1} (Chủ nhà)", color='#0284c7')
-    ax.fill(angles, vals1, color='#0284c7', alpha=0.3)
-
-    ax.plot(angles, vals2, linewidth=2.5, linestyle='solid', label=f"{team2} (Khách)", color='#e11d48')
-    ax.fill(angles, vals2, color='#e11d48', alpha=0.3)
-
-    plt.title(f"SO SÁNH TƯƠNG QUAN SỨC MẠNH\n{team1.upper()} vs {team2.upper()}", size=14, weight='bold', pad=25)
-    plt.legend(loc='upper right', bbox_to_anchor=(1.25, 1.1), frameon=True)
-
-    plt.tight_layout()
-    if save_path:
-        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
-        plt.savefig(save_path, dpi=300, bbox_inches='tight')
-        plt.close()
-    return fig
-
-def plot_single_team_radar(metrics, team_name, save_path=None):
-    """
-    Vẽ Radar Chart chỉ số năng lực của riêng 1 đội bóng (so sánh với mức chuẩn trung bình giải 50).
-    """
-    categories = ['Tấn công', 'Phòng ngự', 'Chính xác sút', 'Tạo cơ hội', 'Phạt góc', 'Kỷ luật']
-    keys = ['Attack', 'Defense', 'Accuracy', 'ChanceCreation', 'CornerThreat', 'Discipline']
-
-    vals = [metrics.get(k, 50) for k in keys]
-    vals += vals[:1]
-    angles = np.linspace(0, 2 * np.pi, len(categories), endpoint=False).tolist()
-    angles += angles[:1]
-
-    fig, ax = plt.subplots(figsize=(7, 7), subplot_kw=dict(polar=True))
-    ax.set_theta_offset(np.pi / 2)
-    ax.set_theta_direction(-1)
-
-    plt.xticks(angles[:-1], categories, color='#0f172a', size=11, weight='bold')
-    plt.yticks([20, 40, 60, 80, 100], ["20", "40", "60", "80", "100"], color="#64748b", size=9)
+    plt.xticks(angles[:-1], annotated_labels, color='#1e293b', size=10, weight='bold')
+    plt.yticks([20, 40, 60, 80, 100], ["20", "40", "60", "80", "100"], color="#94a3b8", size=8.5)
     plt.ylim(0, 105)
 
     bench = [50] * len(categories)
     bench += bench[:1]
-    ax.plot(angles, bench, linewidth=1.2, linestyle='--', color='#94a3b8', label='Mức chuẩn TB giải (50)')
+    ax.plot(angles, bench, linewidth=1.2, linestyle='--', color='#64748b', label='Chuẩn TB (50đ)')
 
-    ax.plot(angles, vals, linewidth=2.5, linestyle='solid', color='#0284c7', label=f"{team_name}")
-    ax.fill(angles, vals, color='#0284c7', alpha=0.35)
+    ax.plot(angles, vals1, linewidth=2.5, linestyle='solid', label=f"{team1} (Chủ nhà)", color='#0284c7')
+    ax.fill(angles, vals1, color='#0284c7', alpha=0.3)
+    ax.scatter(angles[:-1], v1, color='#0369a1', s=45, zorder=5)
 
-    plt.title(f"HỒ SƠ NĂNG LỰC CHIẾN THUẬT: {team_name.upper()}", size=13, weight='bold', pad=20)
-    plt.legend(loc='upper right', bbox_to_anchor=(1.25, 1.1), frameon=True)
+    ax.plot(angles, vals2, linewidth=2.5, linestyle='solid', label=f"{team2} (Đội khách)", color='#e11d48')
+    ax.fill(angles, vals2, color='#e11d48', alpha=0.3)
+    ax.scatter(angles[:-1], v2, color='#be123c', s=45, zorder=5)
 
-    plt.tight_layout()
-    if save_path:
-        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
-        plt.savefig(save_path, dpi=300, bbox_inches='tight')
-        plt.close()
-    return fig
-
-def plot_single_team_momentum(momentum, team_name, save_path=None):
-    """
-    Vẽ đồ thị tích lũy điểm số qua từng vòng đấu của riêng 1 đội bóng.
-    """
-    cum = momentum.get("CumulativePoints", [])
-    pts = momentum.get("Points", [])
-    fig, ax = plt.subplots(figsize=(10, 4.5))
-    x = range(1, len(cum) + 1)
-    ax.plot(x, cum, marker='o', color='#0284c7', linewidth=2.5, label=f"Điểm tích lũy (Tổng: {cum[-1] if cum else 0}đ)")
-
-    for i, p in enumerate(pts):
-        c = '#16a34a' if p == 3 else ('#ca8a04' if p == 1 else '#dc2626')
-        ax.scatter(i + 1, cum[i], color=c, s=50, zorder=5)
-
-    ax.set_title(f"TIẾN TRÌNH TÍCH LŨY ĐIỂM SỐ CỦA {team_name.upper()} THEO VÒNG ĐẤU", weight='bold', fontsize=12, pad=10)
-    ax.set_xlabel("Vòng đấu (Gameweek)", fontsize=10)
-    ax.set_ylabel("Điểm số", fontsize=10)
-    ax.legend(frameon=True)
-    ax.grid(True, linestyle='--', alpha=0.5)
+    plt.title(f"SO SÁNH TƯƠNG QUAN NĂNG LỰC CHIẾN THUẬT\n{team1.upper()} vs {team2.upper()}",
+              size=13, weight='bold', pad=25)
+    plt.legend(loc='upper right', bbox_to_anchor=(1.25, 1.12), frameon=True)
 
     plt.tight_layout()
     if save_path:
@@ -171,22 +224,102 @@ def plot_single_team_momentum(momentum, team_name, save_path=None):
         plt.close()
     return fig
 
-def plot_momentum_trend(momentum1, momentum2, team1, team2, save_path=None):
+def plot_single_team_home_away(h_stat, a_stat, team_name, save_path=None):
     """
-    Vẽ đồ thị xu hướng tích lũy điểm số qua các vòng đấu của 2 đội.
+    Vẽ biểu đồ đối chiếu Sân nhà vs Sân khách của một đội bóng.
+    Tách biệt riêng trục Tỷ lệ thắng (%) và trục Hiệu suất (Bàn thắng/Bàn thua/Điểm số TB)
+    để người xem không bị nhầm lẫn giữa tỷ lệ phần trăm và số lượng trung bình.
     """
-    cum1 = momentum1.get("CumulativePoints", [])
-    cum2 = momentum2.get("CumulativePoints", [])
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), gridspec_kw={'width_ratios': [1, 2.2]})
 
-    fig, ax = plt.subplots(figsize=(10, 5))
-    ax.plot(range(1, len(cum1) + 1), cum1, marker='o', color='#0284c7', linewidth=2.5, label=f"{team1} ({cum1[-1] if cum1 else 0}đ)")
-    ax.plot(range(1, len(cum2) + 1), cum2, marker='s', color='#e11d48', linewidth=2.5, label=f"{team2} ({cum2[-1] if cum2 else 0}đ)")
+    # Subplot 1: Tỷ lệ thắng Sân nhà vs Sân khách (%)
+    h_win = h_stat.get("WinRate", 0)
+    a_win = a_stat.get("WinRate", 0)
+    x1 = np.arange(2)
+    bars1 = axes[0].bar(x1, [h_win, a_win], color=['#0284c7', '#e11d48'], width=0.55, edgecolor=['#0369a1', '#be123c'], zorder=3)
+    axes[0].set_xticks(x1)
+    axes[0].set_xticklabels(['Sân nhà', 'Sân khách'], weight='bold', fontsize=10)
+    axes[0].set_ylabel("Tỷ lệ thắng (%)", weight='bold', fontsize=10)
+    axes[0].set_ylim(0, 105)
+    axes[0].set_title("TỶ LỆ CHIẾN THẮNG", weight='bold', fontsize=11, pad=10)
+    axes[0].grid(axis='y', linestyle='--', alpha=0.5, zorder=0)
 
-    ax.set_title("XU HƯỚNG TÍCH LŨY ĐIỂM SỐ THEO VÒNG ĐẤU", weight='bold', fontsize=13, pad=12)
-    ax.set_xlabel("Vòng đấu (Gameweek)", fontsize=11)
-    ax.set_ylabel("Điểm tích lũy (Cumulative Points)", fontsize=11)
-    ax.legend(frameon=True)
-    ax.grid(True, linestyle='--', alpha=0.6)
+    for bar, val in zip(bars1, [h_win, a_win]):
+        axes[0].text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 2, f"{val:.1f}%",
+                     ha='center', va='bottom', fontsize=9.5, weight='bold', color='#0f172a')
+
+    # Subplot 2: Các chỉ số trung bình mỗi trận (Bàn thắng, Bàn thua, Điểm số)
+    metrics_labels = ['Bàn thắng TB', 'Bàn thua TB', 'Điểm số TB']
+    v_h = [h_stat.get("GF_Avg", 0), h_stat.get("GA_Avg", 0), h_stat.get("Pts_Avg", 0)]
+    v_a = [a_stat.get("GF_Avg", 0), a_stat.get("GA_Avg", 0), a_stat.get("Pts_Avg", 0)]
+
+    x2 = np.arange(len(metrics_labels))
+    w = 0.32
+    b_h = axes[1].bar(x2 - w/2, v_h, w, label='Sân nhà', color='#0284c7', edgecolor='#0369a1', zorder=3)
+    b_a = axes[1].bar(x2 + w/2, v_a, w, label='Sân khách', color='#e11d48', edgecolor='#be123c', zorder=3)
+
+    for bar, val in zip(b_h, v_h):
+        axes[1].text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.05, f"{val:.2f}",
+                     ha='center', va='bottom', fontsize=9, weight='bold', color='#0369a1')
+    for bar, val in zip(b_a, v_a):
+        axes[1].text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.05, f"{val:.2f}",
+                     ha='center', va='bottom', fontsize=9, weight='bold', color='#be123c')
+
+    axes[1].set_xticks(x2)
+    axes[1].set_xticklabels(metrics_labels, weight='bold', fontsize=10)
+    max_val = max(v_h + v_a + [2.5])
+    axes[1].set_ylim(0, max_val * 1.25)
+    axes[1].set_ylabel("Chỉ số trung bình mỗi trận", weight='bold', fontsize=10)
+    axes[1].set_title(f"HIỆU SUẤT THI ĐẤU MỖI TRẬN: {team_name.upper()}", weight='bold', fontsize=11, pad=10)
+    axes[1].legend(loc='upper right', frameon=True)
+    axes[1].grid(axis='y', linestyle='--', alpha=0.5, zorder=0)
+
+    plt.tight_layout()
+    if save_path:
+        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        plt.close()
+    return fig
+
+def plot_home_away_bars(ha1, ha2, team1, team2, save_path=None):
+    """
+    Vẽ biểu đồ so sánh hiệu suất Sân nhà (Đội 1) vs Sân khách (Đội 2).
+    Phân tách thang % tỷ lệ thắng và thang trung bình trận.
+    """
+    h_stats = ha1.get("Home", {}) if "Home" in ha1 else ha1
+    a_stats = ha2.get("Away", {}) if "Away" in ha2 else ha2
+    return plot_single_team_home_away(h_stats, a_stats, f"{team1} (Nhà) vs {team2} (Khách)", save_path=save_path)
+
+def plot_poisson_heatmap(score_matrix, team1, team2, save_path=None):
+    """
+    Vẽ Heatmap ma trận xác suất tỷ số Poisson.
+    Đánh dấu nổi bật ô tỷ số có xác suất xuất hiện cao nhất và phân vùng rõ ràng để người xem hiểu ngay.
+    """
+    fig, ax = plt.subplots(figsize=(7.5, 6.5))
+    matrix_arr = np.array(score_matrix) * 100
+
+    sns.heatmap(matrix_arr, annot=True, fmt=".1f", cmap="YlGnBu",
+                cbar_kws={'label': 'Xác suất (%)'}, ax=ax,
+                linewidths=0.6, linecolor='white', annot_kws={"size": 9.5, "weight": "bold"})
+
+    # Tìm kịch bản tỷ số có xác suất cao nhất
+    if matrix_arr.size > 0:
+        max_idx = np.unravel_index(np.argmax(matrix_arr), matrix_arr.shape)
+        max_home_g, max_away_g = int(max_idx[0]), int(max_idx[1])
+        max_prob = matrix_arr[max_idx]
+
+        # Đóng khung đỏ nổi bật quanh ô tỷ số cao nhất
+        rect = plt.Rectangle((max_away_g, max_home_g), 1, 1, fill=False,
+                             edgecolor='#dc2626', linewidth=3, linestyle='-', zorder=10)
+        ax.add_patch(rect)
+        subtitle_text = f"Kịch bản dễ xảy ra nhất (Khung đỏ): {team1} {max_home_g} - {max_away_g} {team2} ({max_prob:.1f}%)"
+    else:
+        subtitle_text = ""
+
+    ax.set_title(f"MA TRẬN XÁC SUẤT TỶ SỐ (POISSON MODEL)\n{team1} vs {team2}\n{subtitle_text}",
+                 fontsize=11.5, weight='bold', pad=15, color='#0f172a')
+    ax.set_xlabel(f"Số bàn thắng của {team2} (Đội khách)", fontsize=10.5, weight='bold', color='#be123c')
+    ax.set_ylabel(f"Số bàn thắng của {team1} (Đội nhà)", fontsize=10.5, weight='bold', color='#0369a1')
 
     plt.tight_layout()
     if save_path:
@@ -198,55 +331,53 @@ def plot_momentum_trend(momentum1, momentum2, team1, team2, save_path=None):
 def plot_h2h_donut(h2h_summary, save_path=None):
     """
     Vẽ biểu đồ Donut tỷ lệ đối đầu Thắng - Hòa - Thua.
+    Hiển thị rõ cả số trận thắng cụ thể và tỷ lệ phần trăm tương ứng.
     """
     t1 = h2h_summary.get("Team1", "Đội 1")
     t2 = h2h_summary.get("Team2", "Đội 2")
-    sizes = [h2h_summary.get("Team1_Wins", 0), h2h_summary.get("Draws", 0), h2h_summary.get("Team2_Wins", 0)]
-    labels = [f"{t1} Thắng", "Hòa", f"{t2} Thắng"]
+    tot = h2h_summary.get("TotalMatches", 0)
+
+    w1 = h2h_summary.get("Team1_Wins", 0)
+    d = h2h_summary.get("Draws", 0)
+    w2 = h2h_summary.get("Team2_Wins", 0)
+
+    if tot == 0:
+        fig, ax = plt.subplots(figsize=(6, 4))
+        ax.text(0.5, 0.5, "Chưa có dữ liệu đối đầu trong giai đoạn này", ha='center', va='center', fontsize=11, weight='bold')
+        ax.axis('off')
+        return fig
+
+    sizes = [w1, d, w2]
+    pct1 = (w1 / tot * 100) if tot else 0
+    pct_d = (d / tot * 100) if tot else 0
+    pct2 = (w2 / tot * 100) if tot else 0
+
+    labels = [
+        f"{t1} Thắng\n{w1} trận ({pct1:.1f}%)",
+        f"Hòa\n{d} trận ({pct_d:.1f}%)",
+        f"{t2} Thắng\n{w2} trận ({pct2:.1f}%)"
+    ]
     colors = ['#0284c7', '#94a3b8', '#e11d48']
 
-    fig, ax = plt.subplots(figsize=(7, 5))
+    fig, ax = plt.subplots(figsize=(7.5, 5.2))
     wedges, texts, autotexts = ax.pie(
         sizes, labels=labels, autopct='%1.1f%%',
         startangle=90, colors=colors,
-        wedgeprops=dict(width=0.4, edgecolor='white', linewidth=2)
+        wedgeprops=dict(width=0.45, edgecolor='white', linewidth=2.5),
+        pctdistance=0.75
     )
 
     for at in autotexts:
         at.set_color('white')
         at.set_weight('bold')
+        at.set_fontsize(10)
+    for t in texts:
+        t.set_fontsize(9.5)
+        t.set_weight('bold')
 
-    ax.set_title(f"LỊCH SỬ ĐỐI ĐẦU ({h2h_summary.get('TotalMatches', 0)} TRẬN)\n{t1} vs {t2}", weight='bold', fontsize=12, pad=15)
-
-    plt.tight_layout()
-    if save_path:
-        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
-        plt.savefig(save_path, dpi=300, bbox_inches='tight')
-        plt.close()
-    return fig
-
-def plot_home_away_bars(ha1, ha2, team1, team2, save_path=None):
-    """
-    Vẽ biểu đồ cột so sánh hiệu suất Sân nhà (Đội 1) vs Sân khách (Đội 2).
-    """
-    h_stats = ha1.get("Home", {})
-    a_stats = ha2.get("Away", {})
-
-    labels = ['Tỷ lệ Thắng (%)', 'Bàn thắng TB', 'Bàn thua TB', 'Điểm TB']
-    v_home = [h_stats.get("WinRate", 0), h_stats.get("GF_Avg", 0), h_stats.get("GA_Avg", 0), h_stats.get("Pts_Avg", 0)]
-    v_away = [a_stats.get("WinRate", 0), a_stats.get("GF_Avg", 0), a_stats.get("GA_Avg", 0), a_stats.get("Pts_Avg", 0)]
-
-    x = np.arange(len(labels))
-    width = 0.35
-
-    fig, ax = plt.subplots(figsize=(9, 5))
-    ax.bar(x - width/2, v_home, width, label=f"{team1} (Sân nhà)", color='#0284c7')
-    ax.bar(x + width/2, v_away, width, label=f"{team2} (Sân khách)", color='#e11d48')
-
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, weight='bold')
-    ax.set_title("HIỆU SUẤT SÂN NHÀ VS SÂN KHÁCH", weight='bold', fontsize=12)
-    ax.legend()
+    ax.text(0, 0, f"TỔNG CỘNG\n{tot}\ntrận đối đầu", ha='center', va='center',
+            fontsize=11, weight='bold', color='#0f172a')
+    ax.set_title(f"LỊCH SỬ ĐỐI ĐẦU ({tot} TRẬN GẦN NHẤT)\n{t1} vs {t2}", weight='bold', fontsize=12, pad=15)
 
     plt.tight_layout()
     if save_path:
@@ -255,19 +386,72 @@ def plot_home_away_bars(ha1, ha2, team1, team2, save_path=None):
         plt.close()
     return fig
 
-def plot_poisson_heatmap(score_matrix, team1, team2, save_path=None):
+def plot_single_team_momentum(momentum, team_name, save_path=None):
     """
-    Vẽ Heatmap ma trận xác suất tỷ số Poisson.
+    Vẽ đồ thị tích lũy điểm số qua từng vòng đấu của riêng 1 đội bóng.
+    Có chú thích rõ ý nghĩa các điểm màu: Xanh lá (Thắng), Vàng (Hòa), Đỏ (Thua).
     """
-    fig, ax = plt.subplots(figsize=(7, 6))
-    matrix_arr = np.array(score_matrix) * 100
+    cum = momentum.get("CumulativePoints", [])
+    pts = momentum.get("Points", [])
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    x = list(range(1, len(cum) + 1))
 
-    sns.heatmap(matrix_arr, annot=True, fmt=".1f", cmap="YlGnBu", cbar_kws={'label': 'Xác suất (%)'}, ax=ax,
-                linewidths=0.5, linecolor='white')
+    if cum:
+        ax.plot(x, cum, marker='o', color='#0284c7', linewidth=2.5, zorder=3,
+                label=f"Điểm tích lũy (Tổng: {cum[-1]}đ)")
+        ax.annotate(f"Hiện tại: {cum[-1]}đ", (x[-1], cum[-1] + 1),
+                    fontsize=9.5, weight='bold', color='#0369a1', ha='left')
 
-    ax.set_title(f"MA TRẬN XÁC SUẤT TỶ SỐ (POISSON MODEL)\n{team1} vs {team2}", fontsize=13, weight='bold', pad=15)
-    ax.set_xlabel(f"Bàn thắng của {team2} (Đội khách)", fontsize=11, weight='bold')
-    ax.set_ylabel(f"Bàn thắng của {team1} (Đội nhà)", fontsize=11, weight='bold')
+    for i, p in enumerate(pts):
+        c = '#16a34a' if p == 3 else ('#ca8a04' if p == 1 else '#dc2626')
+        ax.scatter(i + 1, cum[i], color=c, s=55, zorder=5)
+
+    # Chú thích màu sắc kết quả trận đấu
+    legend_elements = [
+        Line2D([0], [0], color='#0284c7', lw=2.5, label=f'Đường tích lũy điểm (Tổng: {cum[-1] if cum else 0}đ)'),
+        Line2D([0], [0], marker='o', color='w', markerfacecolor='#16a34a', markersize=8, label='Thắng (+3 điểm)'),
+        Line2D([0], [0], marker='o', color='w', markerfacecolor='#ca8a04', markersize=8, label='Hòa (+1 điểm)'),
+        Line2D([0], [0], marker='o', color='w', markerfacecolor='#dc2626', markersize=8, label='Thua (+0 điểm)')
+    ]
+
+    ax.set_title(f"TIẾN TRÌNH TÍCH LŨY ĐIỂM SỐ CỦA {team_name.upper()} THEO TỪNG VÒNG ĐẤU",
+                 weight='bold', fontsize=12, pad=12)
+    ax.set_xlabel("Vòng đấu (Gameweek)", fontsize=10, weight='bold')
+    ax.set_ylabel("Điểm số tích lũy", fontsize=10, weight='bold')
+    ax.legend(handles=legend_elements, loc='upper left', frameon=True)
+    ax.grid(True, linestyle='--', alpha=0.5)
+
+    plt.tight_layout()
+    if save_path:
+        os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        plt.close()
+    return fig
+
+def plot_momentum_trend(momentum1, momentum2, team1, team2, save_path=None):
+    """
+    Vẽ đồ thị xu hướng tích lũy điểm số qua các vòng đấu của 2 đội đối đầu.
+    """
+    cum1 = momentum1.get("CumulativePoints", [])
+    cum2 = momentum2.get("CumulativePoints", [])
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+    x1 = list(range(1, len(cum1) + 1))
+    x2 = list(range(1, len(cum2) + 1))
+
+    if cum1:
+        ax.plot(x1, cum1, marker='o', color='#0284c7', linewidth=2.5, label=f"{team1} ({cum1[-1]} điểm)", zorder=3)
+        ax.annotate(f"{team1}: {cum1[-1]}đ", (x1[-1], cum1[-1]), fontsize=9, weight='bold', color='#0284c7', ha='left')
+    if cum2:
+        ax.plot(x2, cum2, marker='s', color='#e11d48', linewidth=2.5, label=f"{team2} ({cum2[-1]} điểm)", zorder=3)
+        ax.annotate(f"{team2}: {cum2[-1]}đ", (x2[-1], cum2[-1]), fontsize=9, weight='bold', color='#e11d48', ha='left')
+
+    ax.set_title(f"XU HƯỚNG TÍCH LŨY ĐIỂM SỐ THEO VÒNG ĐẤU\n{team1.upper()} vs {team2.upper()}",
+                 weight='bold', fontsize=12.5, pad=12)
+    ax.set_xlabel("Vòng đấu (Gameweek)", fontsize=10.5, weight='bold')
+    ax.set_ylabel("Điểm số tích lũy", fontsize=10.5, weight='bold')
+    ax.legend(loc='upper left', frameon=True)
+    ax.grid(True, linestyle='--', alpha=0.5)
 
     plt.tight_layout()
     if save_path:
