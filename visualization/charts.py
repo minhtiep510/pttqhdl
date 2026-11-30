@@ -227,10 +227,10 @@ def plot_radar_metrics(metrics1, metrics2, team1, team2, save_path=None):
 def plot_single_team_home_away(h_stat, a_stat, team_name, save_path=None):
     """
     Vẽ biểu đồ đối chiếu Sân nhà vs Sân khách của một đội bóng.
-    Tách biệt riêng trục Tỷ lệ thắng (%) và trục Hiệu suất (Bàn thắng/Bàn thua/Điểm số TB)
+    Tách biệt riêng trục Tỷ lệ thắng (%) và trục Hiệu suất (Bàn thắng TB / Bàn thua TB)
     để người xem không bị nhầm lẫn giữa tỷ lệ phần trăm và số lượng trung bình.
     """
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), gridspec_kw={'width_ratios': [1, 2.2]})
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.5), gridspec_kw={'width_ratios': [1, 1.7]})
 
     # Subplot 1: Tỷ lệ thắng Sân nhà vs Sân khách (%)
     h_win = h_stat.get("WinRate", 0)
@@ -248,13 +248,13 @@ def plot_single_team_home_away(h_stat, a_stat, team_name, save_path=None):
         axes[0].text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 2, f"{val:.1f}%",
                      ha='center', va='bottom', fontsize=9.5, weight='bold', color='#0f172a')
 
-    # Subplot 2: Các chỉ số trung bình mỗi trận (Bàn thắng, Bàn thua, Điểm số)
-    metrics_labels = ['Bàn thắng TB', 'Bàn thua TB', 'Điểm số TB']
-    v_h = [h_stat.get("GF_Avg", 0), h_stat.get("GA_Avg", 0), h_stat.get("Pts_Avg", 0)]
-    v_a = [a_stat.get("GF_Avg", 0), a_stat.get("GA_Avg", 0), a_stat.get("Pts_Avg", 0)]
+    # Subplot 2: Các chỉ số bàn thắng & bàn thua trung bình mỗi trận
+    metrics_labels = ['Bàn thắng TB', 'Bàn thua TB']
+    v_h = [h_stat.get("GF_Avg", 0), h_stat.get("GA_Avg", 0)]
+    v_a = [a_stat.get("GF_Avg", 0), a_stat.get("GA_Avg", 0)]
 
     x2 = np.arange(len(metrics_labels))
-    w = 0.32
+    w = 0.28
     b_h = axes[1].bar(x2 - w/2, v_h, w, label='Sân nhà', color='#0284c7', edgecolor='#0369a1', zorder=3)
     b_a = axes[1].bar(x2 + w/2, v_a, w, label='Sân khách', color='#e11d48', edgecolor='#be123c', zorder=3)
 
@@ -438,14 +438,19 @@ def plot_momentum_trend(momentum1, momentum2, team1, team2, save_path=None):
     fig, ax = plt.subplots(figsize=(10, 5))
     x1 = list(range(1, len(cum1) + 1))
     x2 = list(range(1, len(cum2) + 1))
+    max_len = max(len(x1), len(x2), 1)
+    ms = 5 if max_len <= 50 else 0
 
     if cum1:
-        ax.plot(x1, cum1, marker='o', color='#0284c7', linewidth=2.5, label=f"{team1} ({cum1[-1]} điểm)", zorder=3)
-        ax.annotate(f"{team1}: {cum1[-1]}đ", (x1[-1], cum1[-1]), fontsize=9, weight='bold', color='#0284c7', ha='left')
+        ax.plot(x1, cum1, marker='o' if ms else None, markersize=ms, color='#0284c7', linewidth=2.4, label=f"{team1} ({cum1[-1]} điểm)", zorder=3)
+        ax.annotate(f"{team1}: {cum1[-1]}đ", (x1[-1], cum1[-1]), xytext=(5, 0), textcoords='offset points',
+                    fontsize=9, weight='bold', color='#0284c7', ha='left', va='center')
     if cum2:
-        ax.plot(x2, cum2, marker='s', color='#e11d48', linewidth=2.5, label=f"{team2} ({cum2[-1]} điểm)", zorder=3)
-        ax.annotate(f"{team2}: {cum2[-1]}đ", (x2[-1], cum2[-1]), fontsize=9, weight='bold', color='#e11d48', ha='left')
+        ax.plot(x2, cum2, marker='s' if ms else None, markersize=ms, color='#e11d48', linewidth=2.4, label=f"{team2} ({cum2[-1]} điểm)", zorder=3)
+        ax.annotate(f"{team2}: {cum2[-1]}đ", (x2[-1], cum2[-1]), xytext=(5, 0), textcoords='offset points',
+                    fontsize=9, weight='bold', color='#e11d48', ha='left', va='center')
 
+    ax.set_xlim(0, max_len * 1.22)
     ax.set_title(f"XU HƯỚNG TÍCH LŨY ĐIỂM SỐ THEO VÒNG ĐẤU\n{team1.upper()} vs {team2.upper()}",
                  weight='bold', fontsize=12.5, pad=12)
     ax.set_xlabel("Vòng đấu (Gameweek)", fontsize=10.5, weight='bold')
@@ -497,7 +502,9 @@ def plot_step21_time_series(df, save_path=None):
     ax1.grid(axis='x', linestyle='-', color='#f1f5f9', alpha=0.8, zorder=1)
 
     for i, txt in enumerate(avg_goals):
-        ax1.annotate(f"{txt:.2f}", (x[i], txt + 0.04), ha='center', fontsize=8.5, weight='bold', color='#0f172a')
+        y_off = 0.05 if i not in (5, 7) else 0.06
+        ax1.annotate(f"{txt:.2f}", (x[i], txt + y_off), ha='center', fontsize=8.5, weight='bold', color='#0f172a',
+                     bbox=dict(boxstyle="square,pad=0.05", fc="white", ec="none", alpha=0.75), zorder=6)
 
     # BIỂU ĐỒ 2: TỶ LỆ THẮNG SÂN NHÀ VS SÂN KHÁCH
     ax2.plot(x, home_win, color='#0284c7', marker='o', markersize=5.5, linewidth=2.2, label='Chủ nhà thắng (%)', zorder=4)
@@ -515,11 +522,11 @@ def plot_step21_time_series(df, save_path=None):
     # Chú thích điểm bất thường mùa 2020-2021 (Không khán giả)
     idx_covid = 3
     ax2.annotate("20/21 (Không khán giả)\nNhà 37.9% < Khách 40.3%",
-                 xy=(idx_covid, 39.1), xycoords='data',
-                 xytext=(idx_covid - 1.8, 43.5), textcoords='data',
+                 xy=(idx_covid, 38.6), xycoords='data',
+                 xytext=(idx_covid - 2.85, 39.2), textcoords='data',
                  arrowprops=dict(arrowstyle="->", color='#334155', lw=1.2),
-                 bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="#94a3b8", lw=1),
-                 fontsize=8.5, weight='bold', color='#0f172a')
+                 bbox=dict(boxstyle="round,pad=0.35", fc="white", ec="#94a3b8", lw=1, alpha=0.95),
+                 fontsize=8.2, weight='bold', color='#0f172a', zorder=6)
 
     plt.tight_layout()
     if save_path:
