@@ -1,11 +1,4 @@
-"""
-Module analysis/predict_models.py:
-File DỰ ĐOÁN riêng biệt — nạp các mô hình đã huấn luyện (.joblib) từ thư mục models/
-và thực hiện dự đoán xác suất đội thắng (1X2) cho bất kỳ cặp đấu nào.
 
-Chạy kiểm tra nhanh từ terminal:
-    python analysis/predict_models.py
-"""
 
 import json
 import os
@@ -128,6 +121,135 @@ def predict_match_all_models(
     }
 
 
+def _select_team_interactive(teams, prompt_text, exclude_team=None):
+    """Cho phép người dùng chọn đội bằng số thứ tự hoặc nhập tên đội từ bàn phím."""
+    while True:
+        raw = input(prompt_text).strip()
+        if raw.lower() in ("q", "quit", "exit"):
+            return None
+        if not raw:
+            print("  [!] Vui lòng nhập số thứ tự hoặc tên câu lạc bộ.")
+            continue
+
+        chosen = None
+        if raw.isdigit():
+            idx = int(raw)
+            if 1 <= idx <= len(teams):
+                chosen = teams[idx - 1]
+            else:
+                print(f"  [!] Số thứ tự phải nằm trong khoảng 1 đến {len(teams)}.")
+                continue
+        else:
+            exact = [t for t in teams if t.lower() == raw.lower()]
+            if exact:
+                chosen = exact[0]
+            else:
+                matches = [t for t in teams if raw.lower() in t.lower()]
+                if len(matches) == 1:
+                    chosen = matches[0]
+                elif len(matches) > 1:
+                    print(f"  [!] Có nhiều đội khớp '{raw}': {', '.join(matches)}. Vui lòng nhập rõ hơn hoặc chọn số.")
+                    continue
+                else:
+                    print(f"  [!] Không tìm thấy câu lạc bộ '{raw}'. Vui lòng nhập lại.")
+                    continue
+
+        if exclude_team and chosen == exclude_team:
+            print(f"  [!] Đội khách không được trùng với đội chủ nhà ({exclude_team}). Vui lòng chọn đội khác!")
+            continue
+        return chosen
+
+
+def _print_prediction_report(out, home, away):
+    print("\n" + "=" * 78)
+    print(f" KẾT QUẢ DỰ ĐOÁN ĐỘI THẮNG: {home.upper()} (CHỦ NHÀ) vs {away.upper()} (KHÁCH)")
+    print("=" * 78)
+    best = out["BestPrediction"]
+    ens = out["Ensemble"]
+    print(f" • Mô hình tối ưu nhất : {out['BestModel']} (Log-Loss Test: {best['Test_LogLoss']})")
+    print(f" • Nhận định chính     : {best['Predicted'].upper()} (Độ tự tin: {best['Confidence']}%)")
+    print(f" • Trung bình 5 mô hình: {home} thắng {ens['Home']}%  |  Hòa {ens['Draw']}%  |  {away} thắng {ens['Away']}%")
+    print("-" * 78)
+    disp_df = pd.DataFrame(out["PerModel"])[
+        ["Model", "HomeWinProb", "DrawProb", "AwayWinProb", "Predicted", "Test_Accuracy", "Test_LogLoss"]
+    ].rename(columns={
+        "Model": "Mô hình",
+        "HomeWinProb": f"{home} (%)",
+        "DrawProb": "Hòa (%)",
+        "AwayWinProb": f"{away} (%)",
+        "Predicted": "Dự đoán",
+        "Test_Accuracy": "Acc Test (%)",
+        "Test_LogLoss": "Log-Loss",
+    })
+    print(disp_df.to_string(index=False))
+    print("=" * 78 + "\n")
+
+
+def run_interactive_cli():
+    """Chạy giao diện chọn đội trực tiếp trên terminal."""
+    from data_processing.load_data import load_all_data
+
+    print("Đang tải dữ liệu và nạp 5 mô hình dự đoán...")
+    df_all = load_all_data()
+    loaded_models, feature_cols, results_df, _ = load_ml_artifacts(df=df_all)
+    teams = sorted(list(set(df_all["HomeTeam"]).union(set(df_all["AwayTeam"]))))
+
+    # Nếu truyền sẵn 2 đội qua tham số dòng lệnh thì chạy thẳng 1 lần
+    if len(sys.argv) >= 3:
+        h_arg, a_arg = sys.argv[1].strip(), sys.argv[2].strip()
+        h_match = next((t for t in teams if t.lower() == h_arg.lower()), None)
+        a_match = next((t for t in teams if t.lower() == a_arg.lower()), None)
+        if not h_match or not a_match:
+            print(f"[LỖI] Không tìm thấy tên đội hợp lệ. Danh sách CLB: {', '.join(teams)}")
+            return
+        if h_match == a_match:
+            print("[LỖI] Đội chủ nhà và đội khách phải khác nhau!")
+            return
+        out = predict_match_all_models(df_all, h_match, a_match, loaded_models, feature_cols, results_df)
+        _print_prediction_report(out, h_match, a_match)
+        return
+
+    # Chế độ tương tác cho phép người dùng tự chọn đội
+    print("\n" + "=" * 78)
+    print(" DANH SÁCH 34 CÂU LẠC BỘ NGOẠI HẠNG ANH (CHỌN SỐ HOẶC NHẬP TÊN ĐỘI)")
+    print("=" * 78)
+    cols = 3
+    rows = (len(teams) + cols - 1) // cols
+    for r in range(rows):
+        line_parts = []
+        for c in range(cols):
+            idx = r + c * rows
+            if idx < len(teams):
+                line_parts.append(f"{idx + 1:>2}. {teams[idx]:<20}")
+        print("  " + "".join(line_parts))
+    print("=" * 78)
+    print(" (Gõ 'q' bất kỳ lúc nào để thoát)\n")
+
+    while True:
+        home = _select_team_interactive(teams, ">> Chọn Đội Chủ Nhà (nhập số 1-34 hoặc tên CLB): ")
+        if home is None:
+            print("Đã thoát chương trình dự đoán.")
+            break
+
+        away = _select_team_interactive(
+            teams,
+            f">> Chọn Đội Khách đối đầu với {home} (nhập số 1-34 hoặc tên CLB): ",
+            exclude_team=home,
+        )
+        if away is None:
+            print("Đã thoát chương trình dự đoán.")
+            break
+
+        out = predict_match_all_models(df_all, home, away, loaded_models, feature_cols, results_df)
+        _print_prediction_report(out, home, away)
+
+        cont = input("Bạn có muốn dự đoán cặp đấu khác không? (y/n, mặc định n): ").strip().lower()
+        if cont not in ("y", "yes", "c", "co"):
+            print("Đã kết thúc phiên dự đoán.")
+            break
+        print()
+
+
 if __name__ == "__main__":
     if sys.platform == "win32":
         try:
@@ -135,14 +257,4 @@ if __name__ == "__main__":
             sys.stderr.reconfigure(encoding="utf-8")
         except Exception:
             pass
-    from data_processing.load_data import load_all_data
-
-    df_all = load_all_data()
-    home = sys.argv[1] if len(sys.argv) > 1 else "Arsenal"
-    away = sys.argv[2] if len(sys.argv) > 2 else "Man City"
-
-    out = predict_match_all_models(df_all, home, away)
-    print(f"=== DỰ ĐOÁN ĐỘI THẮNG: {home} (Nhà) vs {away} (Khách) ===")
-    print(f"Mô hình tối ưu: {out['BestModel']} -> {out['BestPrediction']['Predicted']} ({out['BestPrediction']['Confidence']}%)")
-    print(f"Ensemble 5 mô hình: {home} {out['Ensemble']['Home']}% | Hòa {out['Ensemble']['Draw']}% | {away} {out['Ensemble']['Away']}%")
-    print(pd.DataFrame(out["PerModel"])[["Model", "HomeWinProb", "DrawProb", "AwayWinProb", "Predicted", "Test_LogLoss"]].to_string(index=False))
+    run_interactive_cli()
