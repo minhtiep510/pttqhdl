@@ -2,6 +2,7 @@
     "train_samples": 2824,
     "test_samples": 706,
     "total_samples": 3530,
+    "production_fit_samples": 3530,
     "split_date": "22/12/2024",
     "window": 5,
     "n_features": 40,

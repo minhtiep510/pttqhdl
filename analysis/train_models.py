@@ -151,6 +151,10 @@ def train_and_compare_models(df=None, window=5, verbose=True):
         if verbose:
             print(f"{name:<30} | {acc * 100:>10.2f}% | {f1_macro:>10.4f} | {loss:>10.4f}")
 
+        # Sau khi chấm điểm khách quan trên tập Test 20%, fit lại trên toàn bộ 100% dữ liệu (3.530 trận)
+        # để lưu model .joblib phục vụ dự đoán thực tế với đầy đủ tri thức mới nhất
+        model.fit(X, y)
+
         clean_name = clean_model_filename(name)
         joblib.dump(model, os.path.join(MODELS_DIR, f"{clean_name}.joblib"))
 
@@ -185,6 +189,7 @@ def train_and_compare_models(df=None, window=5, verbose=True):
         "train_samples": int(len(X_train)),
         "test_samples": int(len(X_test)),
         "total_samples": int(len(df_feat)),
+        "production_fit_samples": int(len(X)),
         "split_date": split_date_str,
         "window": int(window),
         "n_features": int(len(feature_cols)),
@@ -199,6 +204,7 @@ def train_and_compare_models(df=None, window=5, verbose=True):
     plot_ml_benchmark(results_df, save_path=chart_path)
 
     if verbose:
+        print(f"[THÀNH CÔNG] Đã refit toàn bộ 5 mô hình trên 100% dữ liệu ({len(X)} trận) và lưu vào '{MODELS_DIR}'")
         print(f"[THÀNH CÔNG] Đã lưu bảng so sánh tại: '{csv_path}'")
         print(f"[THÀNH CÔNG] Đã lưu biểu đồ benchmark tại: '{chart_path}'")
 
