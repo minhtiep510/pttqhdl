@@ -130,10 +130,10 @@ def plot_goal_distribution(desc_stats, save_path=None):
         plt.close()
     return fig
 
-def plot_single_team_radar(metrics, team_name, save_path=None):
+def plot_single_team_radar(metrics, team_name, save_path=None, league_metrics=None):
     """
-    Vẽ Radar Chart chỉ số năng lực của riêng 1 đội bóng.
-    Hiển thị rõ điểm số từng tiêu chí trên các trục để người xem hiểu ngay thế mạnh/điểm yếu.
+    Vẽ Radar Chart chỉ số năng lực của riêng 1 đội bóng đối chiếu với trung bình thực tế của giải đấu.
+    Hiển thị rõ điểm số của đội và mức trung bình giải trên từng tiêu chí.
     """
     categories = ['Tấn công', 'Phòng ngự', 'Chính xác sút', 'Tạo cơ hội', 'Phạt góc', 'Kỷ luật']
     keys = ['Attack', 'Defense', 'Accuracy', 'ChanceCreation', 'CornerThreat', 'Discipline']
@@ -143,27 +143,40 @@ def plot_single_team_radar(metrics, team_name, save_path=None):
     angles = np.linspace(0, 2 * np.pi, len(categories), endpoint=False).tolist()
     angles += angles[:1]
 
-    annotated_labels = [f"{cat}\n({int(score)}đ)" for cat, score in zip(categories, raw_vals)]
+    if league_metrics is not None:
+        bench_raw = [round(league_metrics.get(k, 50), 1) for k in keys]
+        annotated_labels = [
+            f"{cat}\n{int(round(score))}đ (TB: {int(round(b))}đ)"
+            for cat, score, b in zip(categories, raw_vals, bench_raw)
+        ]
+        bench_label = "TB thực tế toàn giải"
+        sub_note = "(Đường đứt đoạn đỏ là mức trung bình thực tế của toàn giải)"
+    else:
+        bench_raw = [50.0] * len(categories)
+        annotated_labels = [f"{cat}\n({int(round(score))}đ)" for cat, score in zip(categories, raw_vals)]
+        bench_label = "Chuẩn tham chiếu (50đ)"
+        sub_note = "(Đường đứt đoạn đỏ là mốc tham chiếu)"
 
     fig, ax = plt.subplots(figsize=(7.5, 7.5), subplot_kw=dict(polar=True))
     ax.set_theta_offset(np.pi / 2)
     ax.set_theta_direction(-1)
 
-    plt.xticks(angles[:-1], annotated_labels, color='#0f172a', size=10.5, weight='bold')
+    plt.xticks(angles[:-1], annotated_labels, color='#0f172a', size=10, weight='bold')
+    ax.tick_params(axis='x', pad=18)
     plt.yticks([20, 40, 60, 80, 100], ["20", "40", "60", "80", "100"], color="#94a3b8", size=8.5)
     plt.ylim(0, 105)
 
-    bench = [50] * len(categories)
-    bench += bench[:1]
-    ax.plot(angles, bench, linewidth=1.5, linestyle='--', color='#dc2626', label='Chuẩn TB giải (50đ)')
+    bench = bench_raw + [bench_raw[0]]
+    ax.plot(angles, bench, linewidth=1.8, linestyle='--', color='#dc2626', label=bench_label, zorder=4)
+    ax.fill(angles, bench, color='#dc2626', alpha=0.06)
 
-    ax.plot(angles, vals, linewidth=2.5, linestyle='solid', color='#0284c7', label=f"{team_name}")
-    ax.fill(angles, vals, color='#0284c7', alpha=0.35)
-    ax.scatter(angles[:-1], raw_vals, color='#0369a1', s=50, zorder=5)
+    ax.plot(angles, vals, linewidth=2.5, linestyle='solid', color='#0284c7', label=f"{team_name}", zorder=5)
+    ax.fill(angles, vals, color='#0284c7', alpha=0.32)
+    ax.scatter(angles[:-1], raw_vals, color='#0369a1', s=50, zorder=6)
 
-    plt.title(f"HỒ SƠ NĂNG LỰC CHIẾN THUẬT: {team_name.upper()}\n(Vòng đứt đoạn đỏ 50đ là mốc trung bình toàn giải)",
-              size=12.5, weight='bold', pad=22)
-    plt.legend(loc='upper right', bbox_to_anchor=(1.22, 1.12), frameon=True)
+    plt.title(f"HỒ SƠ NĂNG LỰC CHIẾN THUẬT: {team_name.upper()}\n{sub_note}",
+              size=12, weight='bold', pad=26)
+    plt.legend(loc='upper right', bbox_to_anchor=(1.26, 1.14), frameon=True)
 
     plt.tight_layout()
     if save_path:
@@ -172,10 +185,9 @@ def plot_single_team_radar(metrics, team_name, save_path=None):
         plt.close()
     return fig
 
-def plot_radar_metrics(metrics1, metrics2, team1, team2, save_path=None):
+def plot_radar_metrics(metrics1, metrics2, team1, team2, save_path=None, league_metrics=None):
     """
-    Vẽ Radar Chart so sánh tương quan sức mạnh giữa 2 đội bóng.
-    Ghi chú điểm số đối đầu trên từng chỉ số giúp người đọc nhìn vào biết ngay ai vượt trội.
+    Vẽ Radar Chart so sánh tương quan sức mạnh giữa 2 đội bóng kèm đường trung bình thực tế toàn giải.
     """
     categories = ['Tấn công', 'Phòng ngự', 'Chính xác sút', 'Tạo cơ hội', 'Phạt góc', 'Kỷ luật']
     keys = ['Attack', 'Defense', 'Accuracy', 'ChanceCreation', 'CornerThreat', 'Discipline']
@@ -190,32 +202,45 @@ def plot_radar_metrics(metrics1, metrics2, team1, team2, save_path=None):
 
     t1_short = team1[:8]
     t2_short = team2[:8]
-    annotated_labels = [f"{cat}\n{t1_short}: {int(s1)} | {t2_short}: {int(s2)}"
-                        for cat, s1, s2 in zip(categories, v1, v2)]
+
+    if league_metrics is not None:
+        bench_raw = [round(league_metrics.get(k, 50), 1) for k in keys]
+        annotated_labels = [
+            f"{cat}\n{t1_short}: {int(round(s1))} | {t2_short}: {int(round(s2))}\n(TB giải: {int(round(b))})"
+            for cat, s1, s2, b in zip(categories, v1, v2, bench_raw)
+        ]
+        bench_label = "TB thực tế toàn giải"
+    else:
+        bench_raw = [50.0] * len(categories)
+        annotated_labels = [
+            f"{cat}\n{t1_short}: {int(round(s1))} | {t2_short}: {int(round(s2))}"
+            for cat, s1, s2 in zip(categories, v1, v2)
+        ]
+        bench_label = "Chuẩn tham chiếu (50đ)"
 
     fig, ax = plt.subplots(figsize=(8.5, 8.5), subplot_kw=dict(polar=True))
     ax.set_theta_offset(np.pi / 2)
     ax.set_theta_direction(-1)
 
-    plt.xticks(angles[:-1], annotated_labels, color='#1e293b', size=10, weight='bold')
+    plt.xticks(angles[:-1], annotated_labels, color='#1e293b', size=9.5, weight='bold')
+    ax.tick_params(axis='x', pad=24)
     plt.yticks([20, 40, 60, 80, 100], ["20", "40", "60", "80", "100"], color="#94a3b8", size=8.5)
     plt.ylim(0, 105)
 
-    bench = [50] * len(categories)
-    bench += bench[:1]
-    ax.plot(angles, bench, linewidth=1.2, linestyle='--', color='#64748b', label='Chuẩn TB (50đ)')
+    bench = bench_raw + [bench_raw[0]]
+    ax.plot(angles, bench, linewidth=1.6, linestyle='--', color='#475569', label=bench_label, zorder=3)
 
-    ax.plot(angles, vals1, linewidth=2.5, linestyle='solid', label=f"{team1} (Chủ nhà)", color='#0284c7')
-    ax.fill(angles, vals1, color='#0284c7', alpha=0.3)
+    ax.plot(angles, vals1, linewidth=2.5, linestyle='solid', label=f"{team1} (Chủ nhà)", color='#0284c7', zorder=4)
+    ax.fill(angles, vals1, color='#0284c7', alpha=0.28)
     ax.scatter(angles[:-1], v1, color='#0369a1', s=45, zorder=5)
 
-    ax.plot(angles, vals2, linewidth=2.5, linestyle='solid', label=f"{team2} (Đội khách)", color='#e11d48')
-    ax.fill(angles, vals2, color='#e11d48', alpha=0.3)
+    ax.plot(angles, vals2, linewidth=2.5, linestyle='solid', label=f"{team2} (Đội khách)", color='#e11d48', zorder=4)
+    ax.fill(angles, vals2, color='#e11d48', alpha=0.28)
     ax.scatter(angles[:-1], v2, color='#be123c', s=45, zorder=5)
 
     plt.title(f"SO SÁNH TƯƠNG QUAN NĂNG LỰC CHIẾN THUẬT\n{team1.upper()} vs {team2.upper()}",
-              size=13, weight='bold', pad=25)
-    plt.legend(loc='upper right', bbox_to_anchor=(1.25, 1.12), frameon=True)
+              size=13, weight='bold', pad=30)
+    plt.legend(loc='upper right', bbox_to_anchor=(1.28, 1.14), frameon=True)
 
     plt.tight_layout()
     if save_path:

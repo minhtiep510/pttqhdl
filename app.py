@@ -88,6 +88,35 @@ def render_form_badges_html(form_list):
     html += "</div>"
     return html
 
+def calculate_league_average_metrics(df):
+    """Tính đúng chỉ số trung bình thực tế của toàn giải trên cùng thang đo 6 trục Radar."""
+    n_matches = len(df)
+    if n_matches == 0:
+        return {"Attack": 50, "Defense": 50, "Accuracy": 50, "ChanceCreation": 50, "CornerThreat": 50, "Discipline": 50}
+
+    tot_appearances = n_matches * 2.0
+    total_goals = float(df["FTHG"].sum() + df["FTAG"].sum())
+    total_shots = float((df["HS"].sum() if "HS" in df.columns else 0) + (df["AS"].sum() if "AS" in df.columns else 0))
+    total_corners = float((df["HC"].sum() if "HC" in df.columns else 0) + (df["AC"].sum() if "AC" in df.columns else 0))
+    total_cards = float((df["HY"].sum() if "HY" in df.columns else 0) + (df["AY"].sum() if "AY" in df.columns else 0))
+
+    avg_scored = total_goals / tot_appearances
+    avg_conceded = total_goals / tot_appearances
+    shot_conv_rate = (total_goals / total_shots * 100.0) if total_shots > 0 else 11.0
+    avg_shots = total_shots / tot_appearances
+    avg_corners = total_corners / tot_appearances
+    avg_cards = total_cards / tot_appearances
+
+    return {
+        "Attack": min(100, max(10, (avg_scored / 2.5) * 100)),
+        "Defense": min(100, max(10, (2.5 - avg_conceded) / 2.0 * 100)),
+        "Accuracy": min(100, max(10, shot_conv_rate * 4.0)),
+        "ChanceCreation": min(100, max(10, (avg_shots / 18.0) * 100)),
+        "CornerThreat": min(100, max(10, (avg_corners / 8.0) * 100)),
+        "Discipline": min(100, max(10, (4.0 - avg_cards) / 3.0 * 100)),
+    }
+
+
 def calculate_single_team_metrics(df, team):
     """Tính các chỉ số năng lực 6 chiều cho Radar Chart."""
     s = get_team_goal_stats(df, team)
@@ -300,9 +329,10 @@ def run_streamlit_app():
         with c_radar:
             st.subheader("1. Hồ Sơ Năng Lực Chiến Thuật (Radar Chart)")
             team_metrics = calculate_single_team_metrics(df_filtered, selected_team)
-            fig_team_radar = plot_single_team_radar(team_metrics, selected_team)
+            league_metrics = calculate_league_average_metrics(df_filtered)
+            fig_team_radar = plot_single_team_radar(team_metrics, selected_team, league_metrics=league_metrics)
             st.pyplot(fig_team_radar)
-            st.caption("💡 **Cách đọc biểu đồ:** Vòng tròn đứt đoạn đỏ là mức chuẩn 50 điểm (trung bình giải). Trục vươn ra xa trên 50 là điểm mạnh vượt trội, co vào trong dưới 50 là điểm hạn chế.")
+            st.caption("💡 **Cách đọc biểu đồ:** Đa giác đứt đoạn đỏ được tính trực tiếp từ trung bình thực tế của toàn giải ở từng chỉ số. Trục vươn ra ngoài đường đỏ là thế mạnh vượt trên mức TB giải, nằm bên trong là điểm cần cải thiện.")
 
         with c_ha:
             st.subheader("2. Hiệu Suất Sân Nhà vs Sân Khách")
@@ -431,9 +461,10 @@ def run_streamlit_app():
             st.subheader("1. So Sánh Tương Quan Sức Mạnh (Radar Chart)")
             m1 = calculate_single_team_metrics(df_filtered, home_team)
             m2 = calculate_single_team_metrics(df_filtered, away_team)
-            fig_radar_cmp = plot_radar_metrics(m1, m2, home_team, away_team)
+            league_metrics_cmp = calculate_league_average_metrics(df_filtered)
+            fig_radar_cmp = plot_radar_metrics(m1, m2, home_team, away_team, league_metrics=league_metrics_cmp)
             st.pyplot(fig_radar_cmp)
-            st.caption("💡 **Cách đọc biểu đồ:** Vòng tròn đứt đoạn 50đ là chuẩn trung bình giải. Chỉ số ghi rõ điểm cụ thể của từng đội để đối chiếu trực tiếp ai vượt trội hơn.")
+            st.caption("💡 **Cách đọc biểu đồ:** Đa giác đứt đoạn xám thể hiện mức trung bình thực tế của toàn giải trên từng trục. Điểm số cụ thể của 2 đội và TB giải được ghi trực tiếp tại mỗi tiêu chí.")
 
         with col_right:
             st.subheader("2. Dự Đoán Đội Thắng Theo 5 Mô Hình ML & Deep Learning")
